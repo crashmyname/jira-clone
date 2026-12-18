@@ -154,14 +154,19 @@ router.patch('/:id/move', async (req, res) => {
   const issue = await loadIssue(req, 'member');
   const { status_id, position } = req.body;
   const upd = { position: position ?? issue.position };
+  let st = null;
   if (status_id && status_id !== issue.status_id) {
-    const st = await db('statuses').where({ id: status_id, project_id: issue.project_id }).first();
+    st = await db('statuses').where({ id: status_id, project_id: issue.project_id }).first();
     if (!st) throw httpError(422, 'status_id tidak valid');
-    upd.status_id = status_id; upd.resolved_at = st.category === 'done' ? db.fn.now() : null;
-    await db('activity_logs').insert({ issue_id: issue.id, user_id: req.user.id, field: 'status_id', old_value: String(issue.status_id), new_value: String(status_id) });
+    upd.status_id = status_id;
+    upd.resolved_at = st.category === 'done' ? db.fn.now() : null;
+    await db('activity_logs').insert({ issue_id: issue.id, user_id: req.user.id, field: 'status_id',
+      old_value: String(issue.status_id), new_value: String(status_id) });
   }
   await db('issues').where({ id: issue.id }).update(upd);
-  res.json(await db('issues').where({ id: issue.id }).first());
+  const fresh = await db('issues').where({ id: issue.id }).first();
+  if (st) await notify(db, fresh, req.user.id, `Issue #${fresh.number} dipindah ke "${st.name}"`);
+  res.json(fresh);
 });
 
 router.delete('/:id', async (req, res) => {
