@@ -68,12 +68,27 @@ const opts=(a,v,n)=>(n?`<option value="">${n}</option>`:'')+a.map(([k,l])=>`<opt
 const mem=()=>S.P.members.map(m=>[m.id,m.name]),stOpts=()=>S.P.statuses.map(s=>[s.id,s.name]),spOpts=()=>S.sprints.filter(s=>s.state!='closed').map(s=>[s.id,s.name]);
 const TYPES=['story','task','bug','epic','subtask'].map(t=>[t,t]),PRIS=['highest','high','medium','low','lowest'].map(t=>[t,t]);
 
-function logout(){delete localStorage.token;S.token=null;S.user=null;auth('login')}
+function logout(){
+  delete localStorage.token;
+  Object.assign(S,{token:null,user:null,projects:[],pid:null,P:null,sprints:[],view:'board',sprintId:'',q:'',notifs:[]});
+  auth('login');
+}
 function auth(mode){const reg=mode=='register';$('#app').innerHTML=`<div class="auth"><form class="box" onsubmit="return doAuth(event,'${mode}')"><h1>Taskflow</h1><p>${reg?'Buat akun baru':'Masuk untuk mengelola pekerjaan tim Anda'}</p>
  ${reg?'<label>Nama</label><input name="name" required>':''}<label>Email</label><input name="email" type="email" required><label>Kata sandi</label><input name="password" type="password" minlength="6" required>
  <button class="btn p" style="width:100%;margin-top:18px">${reg?'Daftar':'Masuk'}</button><p style="margin:14px 0 0;text-align:center">${reg?'Sudah punya akun?':'Belum punya akun?'} <a href="#" onclick="auth('${reg?'login':'register'}');return false">${reg?'Masuk':'Daftar'}</a></p></form></div>`}
 async function doAuth(e,mode){e.preventDefault();const b=Object.fromEntries(new FormData(e.target));await act(async()=>{const r=await api('/auth/'+mode,{method:'POST',body:b});S.token=localStorage.token=r.token;S.user=r.user;await boot()});return false}
-async function boot(){if(!S.token)return auth('login');await act(async()=>{S.user=await api('/auth/me');S.projects=await api('/projects');if(!S.pid&&S.projects.length)S.pid=S.projects[0].id;if(S.pid)await loadProject();else shell('<div class="empty">Belum ada project. Buat project pertama Anda lewat tombol + di sidebar.</div>');loadNotifs()})}
+async function boot(){
+  if(!S.token)return auth('login');
+  await act(async()=>{
+    S.user=await api('/auth/me');
+    S.projects=await api('/projects');
+    if(!S.projects.some(p=>p.id==S.pid)){S.pid=null;S.P=null}
+    if(!S.pid&&S.projects.length)S.pid=S.projects[0].id;
+    if(S.pid)await loadProject();
+    else shell('<div class="empty">Belum ada project. Buat project pertama Anda lewat tombol + di sidebar, atau minta admin project menambahkan Anda lewat menu Tim.</div>');
+    loadNotifs();
+  });
+}
 async function loadProject(){S.P=await api('/projects/'+S.pid);S.sprints=await api(`/projects/${S.pid}/sprints`);S.sprintId='';await go(S.view)}
 async function loadNotifs(){S.notifs=await api('/notifications?unread=true').catch(()=>[]);const b=$('#nb');if(b)b.innerHTML=S.notifs.length?`<span class="badge">${S.notifs.length}</span>`:''}
 function shell(content){const nv=(v,l)=>`<button class="nav ${S.view==v?'on':''}" onclick="go('${v}')">${l}</button>`;
