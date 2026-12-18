@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Taskflow</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f4f6f5;--sf:#fff;--bd:#e3e8e6;--ink:#17222b;--mut:#6a7781;--pr:#0f766e;--pr2:#e6f4f2;--red:#dc2626;--amb:#d97706;--blu:#2563eb;--vio:#7c3aed;--grn:#16a34a;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;font:14px/1.5 'Plus Jakarta Sans',system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+button,input,select,textarea{font:inherit;color:inherit}a{color:var(--pr)}
+:focus-visible{outline:2px solid var(--pr);outline-offset:2px}
+.btn{border:1px solid var(--bd);background:var(--sf);padding:7px 14px;border-radius:8px;cursor:pointer;font-weight:600}
+.btn:hover{background:var(--bg)}.btn.p{background:var(--pr);border-color:var(--pr);color:#fff}.btn.p:hover{background:#0b5f58}.btn.s{padding:4px 10px;font-size:12px}.btn.g{border:0;background:none;color:var(--mut)}
+input,select,textarea{width:100%;border:1px solid var(--bd);border-radius:8px;padding:8px 10px;background:#fff}
+textarea{resize:vertical;min-height:80px}label{display:block;font-weight:600;font-size:12px;color:var(--mut);margin:12px 0 4px}
+.auth{min-height:100vh;display:grid;place-items:center;padding:20px}.auth .box{width:100%;max-width:380px;background:var(--sf);border:1px solid var(--bd);border-radius:14px;padding:32px}
+.auth h1{margin:0 0 4px;font-size:24px;letter-spacing:-.02em}.auth p{color:var(--mut);margin:0 0 12px}
+.shell{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+.side{background:var(--sf);border-right:1px solid var(--bd);padding:18px 12px;display:flex;flex-direction:column;gap:4px;position:sticky;top:0;height:100vh;overflow:auto}
+.logo{font-weight:700;font-size:18px;letter-spacing:-.02em;padding:0 8px 14px;display:flex;gap:8px;align-items:center}.logo i{width:24px;height:24px;border-radius:7px;background:var(--pr);display:inline-block}
+.nav{display:flex;gap:8px;align-items:center;padding:7px 10px;border-radius:8px;cursor:pointer;color:var(--ink);border:0;background:none;text-align:left;width:100%}
+.nav:hover{background:var(--bg)}.nav.on{background:var(--pr2);color:var(--pr);font-weight:600}
+.sec{font-size:12px;color:var(--mut);font-weight:600;padding:14px 10px 4px;display:flex;justify-content:space-between;align-items:center}
+.main{min-width:0}.top{display:flex;gap:12px;align-items:center;padding:12px 28px;background:var(--sf);border-bottom:1px solid var(--bd);position:sticky;top:0;z-index:5}
+.top .sp{flex:1}.top input{max-width:320px}.page{padding:24px 28px}
+h2{margin:0;font-size:22px;letter-spacing:-.02em}.sub{color:var(--mut);margin:2px 0 18px}
+.bar{display:flex;gap:10px;align-items:center;margin-bottom:16px;flex-wrap:wrap}.bar select{width:auto}
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(260px,1fr);gap:14px;overflow-x:auto;align-items:start;padding-bottom:12px}
+.col{background:#eaefed;border-radius:12px;padding:10px;min-height:200px;border-top:3px solid var(--mut)}
+.col.in_progress{border-color:var(--blu)}.col.done{border-color:var(--grn)}.col.over{outline:2px dashed var(--pr)}
+.col h4{margin:2px 4px 10px;font-size:13px;display:flex;justify-content:space-between}.col h4 span{color:var(--mut);font-weight:500}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin-bottom:8px;cursor:grab}
+.card:hover{border-color:#b9c7c3}.card .t{margin-bottom:8px}.row{display:flex;align-items:center;gap:8px}.row.sp{justify-content:space-between}
+.key{color:var(--mut);font-size:12px;font-weight:500}
+.ti{width:18px;height:18px;border-radius:5px;color:#fff;font-size:10px;font-weight:700;display:inline-grid;place-items:center;flex:none}
+.epic{background:var(--vio)}.story{background:var(--grn)}.task{background:var(--blu)}.bug{background:var(--red)}.subtask{background:#64748b}
+.pri{font-size:11px;font-weight:700}.highest,.high{color:var(--red)}.medium{color:var(--amb)}.low,.lowest{color:var(--blu)}
+.av{width:24px;height:24px;border-radius:50%;color:#fff;font-size:10px;font-weight:700;display:inline-grid;place-items:center;flex:none}
+.pill{background:var(--bg);border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600}.pts{background:#e5e7eb;border-radius:10px;padding:0 7px;font-size:11px;font-weight:600}
+.list{background:var(--sf);border:1px solid var(--bd);border-radius:12px;margin-bottom:16px;overflow:hidden}
+.lh{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--bd);gap:8px}
+.lh b{font-size:14px}.lh small{color:var(--mut);margin-left:8px}
+.li{display:flex;gap:10px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--bd);cursor:pointer}.li:last-child{border:0}.li:hover{background:#fafcfb}.li .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.empty{padding:22px;text-align:center;color:var(--mut)}
+.ov{position:fixed;inset:0;background:rgba(23,34,43,.35);display:grid;place-items:start center;padding:5vh 16px;overflow:auto;z-index:20}
+.md{background:var(--sf);border-radius:14px;width:100%;padding:24px;box-shadow:0 20px 50px rgba(0,0,0,.18);animation:pop .15s ease-out}@keyframes pop{from{transform:translateY(8px);opacity:0}}
+.md h3{margin:0 0 4px;font-size:18px}.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.iss{display:grid;grid-template-columns:1fr 250px;gap:24px}.iss .tt{font-size:20px;font-weight:700;border-color:transparent;padding:4px 6px;margin-left:-6px}.iss .tt:hover,.iss .tt:focus{border-color:var(--bd)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--bd);margin:18px 0 12px}.tabs button{border:0;background:none;padding:8px 12px;cursor:pointer;color:var(--mut);font-weight:600;border-bottom:2px solid transparent}.tabs button.on{color:var(--pr);border-color:var(--pr)}
+.cm{display:flex;gap:10px;margin-bottom:14px}.cm .b{background:var(--bg);border-radius:10px;padding:8px 12px;flex:1;white-space:pre-wrap}.cm small{color:var(--mut)}
+.bars div.r{display:grid;grid-template-columns:140px 1fr 40px;gap:10px;align-items:center;margin:8px 0}.bars i{display:block;height:10px;border-radius:5px;background:var(--pr)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}.stats .list{padding:16px}.stats h4{margin:0 0 8px}
+#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:50}#toast div{background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;margin-top:8px}
+.badge{background:var(--red);color:#fff;border-radius:10px;font-size:10px;padding:0 6px;margin-left:2px}
+@media(max-width:800px){.shell{grid-template-columns:1fr}.side{position:static;height:auto}.iss,.g2{grid-template-columns:1fr}.page,.top{padding:14px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body><div id="app"></div><div id="modal"></div><div id="toast"></div>
+<script>
+const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const S={token:localStorage.token,user:null,projects:[],pid:null,P:null,sprints:[],view:'board',sprintId:'',q:'',notifs:[]};
+const TI={epic:'E',story:'S',task:'T',bug:'B',subtask:'s'},PRI={highest:'▲▲',high:'▲',medium:'■',low:'▼',lowest:'▼▼'};
+async function api(p,o={}){const r=await fetch('/api'+p,{method:o.method||'GET',headers:{'Content-Type':'application/json',...(S.token?{Authorization:'Bearer '+S.token}:{})},body:o.body?JSON.stringify(o.body):undefined});
+ if(r.status==204)return null;const d=await r.json().catch(()=>({}));if(!r.ok){if(r.status==401&&S.token)logout();throw new Error(d.error||'Terjadi kesalahan')}return d}
+const toast=m=>{const d=document.createElement('div');d.textContent=m;$('#toast').append(d);setTimeout(()=>d.remove(),3500)};
+const act=async f=>{try{return await f()}catch(e){toast(e.message)}};
+const av=(n,id)=>n?`<span class="av" title="${esc(n)}" style="background:hsl(${(id||1)*67%360} 45% 42%)">${esc(n.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase())}</span>`:'<span class="av" style="background:#cbd5d1" title="Belum ditugaskan">?</span>';
+const ti=t=>`<span class="ti ${t}" title="${t}">${TI[t]}</span>`,dt=d=>d?String(d).slice(0,10):'',dur=m=>m?`${Math.floor(m/60)?Math.floor(m/60)+'j ':''}${m%60?m%60+'m':''}`:'0m';
+const modal=(h,w=560)=>$('#modal').innerHTML=`<div class="ov" onmousedown="if(event.target==this)closeM()"><div class="md" style="max-width:${w}px">${h}</div></div>`,closeM=()=>$('#modal').innerHTML='';
+const opts=(a,v,n)=>(n?`<option value="">${n}</option>`:'')+a.map(([k,l])=>`<option value="${k}" ${String(k)==String(v??'')?'selected':''}>${esc(l)}</option>`).join('');
+const mem=()=>S.P.members.map(m=>[m.id,m.name]),stOpts=()=>S.P.statuses.map(s=>[s.id,s.name]),spOpts=()=>S.sprints.filter(s=>s.state!='closed').map(s=>[s.id,s.name]);
+const TYPES=['story','task','bug','epic','subtask'].map(t=>[t,t]),PRIS=['highest','high','medium','low','lowest'].map(t=>[t,t]);
+
+function logout(){delete localStorage.token;S.token=null;S.user=null;auth('login')}
+function auth(mode){const reg=mode=='register';$('#app').innerHTML=`<div class="auth"><form class="box" onsubmit="return doAuth(event,'${mode}')"><h1>Taskflow</h1><p>${reg?'Buat akun baru':'Masuk untuk mengelola pekerjaan tim Anda'}</p>
+ ${reg?'<label>Nama</label><input name="name" required>':''}<label>Email</label><input name="email" type="email" required><label>Kata sandi</label><input name="password" type="password" minlength="6" required>
+ <button class="btn p" style="width:100%;margin-top:18px">${reg?'Daftar':'Masuk'}</button><p style="margin:14px 0 0;text-align:center">${reg?'Sudah punya akun?':'Belum punya akun?'} <a href="#" onclick="auth('${reg?'login':'register'}');return false">${reg?'Masuk':'Daftar'}</a></p></form></div>`}
+async function doAuth(e,mode){e.preventDefault();const b=Object.fromEntries(new FormData(e.target));await act(async()=>{const r=await api('/auth/'+mode,{method:'POST',body:b});S.token=localStorage.token=r.token;S.user=r.user;await boot()});return false}
+async function boot(){if(!S.token)return auth('login');await act(async()=>{S.user=await api('/auth/me');S.projects=await api('/projects');if(!S.pid&&S.projects.length)S.pid=S.projects[0].id;if(S.pid)await loadProject();else shell('<div class="empty">Belum ada project. Buat project pertama Anda lewat tombol + di sidebar.</div>');loadNotifs()})}
+async function loadProject(){S.P=await api('/projects/'+S.pid);S.sprints=await api(`/projects/${S.pid}/sprints`);S.sprintId='';await go(S.view)}
+async function loadNotifs(){S.notifs=await api('/notifications?unread=true').catch(()=>[]);const b=$('#nb');if(b)b.innerHTML=S.notifs.length?`<span class="badge">${S.notifs.length}</span>`:''}
+function shell(content){const nv=(v,l)=>`<button class="nav ${S.view==v?'on':''}" onclick="go('${v}')">${l}</button>`;
+ $('#app').innerHTML=`<div class="shell"><aside class="side"><div class="logo"><i></i>Taskflow</div>
+ <div class="sec">Project <button class="btn g s" title="Project baru" onclick="newProject()">+</button></div>
+ ${S.projects.map(p=>`<button class="nav ${p.id==S.pid?'on':''}" onclick="S.pid=${p.id};loadProject()"><b style="font-size:11px;color:var(--mut)">${esc(p.key)}</b> ${esc(p.name)}</button>`).join('')}
+ ${S.P?`<div class="sec">Menu</div>${nv('board','Board')}${nv('backlog','Backlog')}${nv('reports','Laporan')}<button class="nav" onclick="team()">Tim</button>`:''}
+ </aside><div class="main"><div class="top"><input id="q" placeholder="Cari issue di board atau backlog…" value="${esc(S.q)}" oninput="S.q=this.value;clearTimeout(window.qt);window.qt=setTimeout(()=>go(S.view),250)"><span class="sp"></span>
+ ${S.P?'<button class="btn p" onclick="createIssue()">Buat issue</button>':''}<button class="btn" onclick="showNotifs()">Notifikasi<span id="nb"></span></button><span class="row">${av(S.user.name,S.user.id)}<button class="btn g s" onclick="logout()">Keluar</button></span></div>
+ <div class="page">${content}</div></div></div>`;loadNotifs()}
+async function go(v){S.view=v;await act(async()=>shell(await VIEWS[v]()))}
+const refresh=()=>go(S.view);
+const card=i=>`<div class="card" draggable="true" ondragstart="event.dataTransfer.setData('t',${i.id})" onclick="openIssue(${i.id})"><div class="t">${esc(i.title)}</div>
+ <div class="row sp"><span class="row">${ti(i.type)}<span class="key">${esc(S.P.key)}-${i.number}</span><span class="pri ${i.priority}" title="${i.priority}">${PRI[i.priority]}</span>${i.story_points?`<span class="pts">${+i.story_points}</span>`:''}</span>${av(i.assignee_name,i.assignee_id)}</div></div>`;
+const VIEWS={
+ async board(){const b=await api(`/projects/${S.pid}/board`+(S.sprintId?`?sprint_id=${S.sprintId}`:''));const q=S.q.toLowerCase();
+  const act_=S.sprints.find(s=>s.id==(S.sprintId||b.sprint_id));
+  return `<h2>${esc(S.P.name)}</h2><p class="sub">${act_?esc(act_.name)+(act_.goal?' — '+esc(act_.goal):''):'Semua issue (belum ada sprint aktif)'}</p>
+  <div class="bar"><select onchange="S.sprintId=this.value;go('board')">${opts(S.sprints.map(s=>[s.id,s.name+(s.state=='active'?' (aktif)':'')]),S.sprintId||b.sprint_id,'Semua / sprint aktif')}</select></div>
+  <div class="board">${b.columns.map(c=>{const is=c.issues.filter(i=>!q||i.title.toLowerCase().includes(q));return `<div class="col ${c.category}" ondragover="event.preventDefault();this.classList.add('over')" ondragleave="this.classList.remove('over')" ondrop="drop(event,${c.id})"><h4>${esc(c.name)}<span>${is.length}</span></h4>${is.map(card).join('')||'<div class="empty" style="padding:10px">Tarik issue ke sini</div>'}</div>`}).join('')}</div>`},
+ async backlog(){const r=await api(`/issues?project_id=${S.pid}&limit=100&sort=i.position&order=asc`+(S.q?`&q=${encodeURIComponent(S.q)}`:''));const rows=r.data;
+  const row=i=>`<div class="li" onclick="openIssue(${i.id})">${ti(i.type)}<span class="key">${esc(i.issue_key)}</span><span class="t">${esc(i.title)}</span><span class="pill">${esc(i.status_name)}</span>${i.story_points?`<span class="pts">${+i.story_points}</span>`:''}<span class="pri ${i.priority}">${PRI[i.priority]}</span>${av(i.assignee_name,i.assignee_id)}</div>`;
+  const sec=(title,sub,items,btns)=>`<div class="list"><div class="lh"><span><b>${esc(title)}</b><small>${sub}</small></span><span class="row">${btns||''}<button class="btn s" onclick="createIssue('${title=='Backlog'?'':items.sid}')">+ Issue</button></span></div>${items.list.map(row).join('')||'<div class="empty">Belum ada issue. Tambahkan lewat tombol + Issue.</div>'}</div>`;
+  const out=S.sprints.filter(s=>s.state!='closed').map(s=>{const l=rows.filter(i=>i.sprint_id==s.id);const b=s.state=='active'?`<button class="btn s p" onclick="sprintAct(${s.id},'complete')">Selesaikan sprint</button>`:`<button class="btn s" onclick="sprintAct(${s.id},'start')">Mulai sprint</button>`;
+   return sec(s.name,`${l.length} issue · ${s.state=='active'?'aktif':'direncanakan'}`,{list:l,sid:s.id},b)});
+  const bl=rows.filter(i=>!i.sprint_id);
+  return `<h2>Backlog</h2><p class="sub">Rencanakan sprint dan atur prioritas pekerjaan.</p><div class="bar"><button class="btn" onclick="newSprint()">Buat sprint</button></div>${out.join('')}${sec('Backlog',`${bl.length} issue`,{list:bl,sid:''})}`},
+ async reports(){const r=await api(`/projects/${S.pid}/reports/summary`);const mx=a=>Math.max(1,...a.map(x=>+x.total)),bars=(a,k)=>`<div class="bars">${a.map(x=>`<div class="r"><span>${esc(x[k]||'Belum ditugaskan')}</span><i style="width:${x.total/mx(a)*100}%"></i><b>${x.total}</b></div>`).join('')||'<div class="empty">Belum ada data</div>'}</div>`;
+  return `<h2>Laporan</h2><p class="sub">Ringkasan pekerjaan di ${esc(S.P.name)}.</p><div class="stats"><div class="list"><h4>Per status</h4>${bars(r.byStatus,'name')}</div><div class="list"><h4>Per penanggung jawab</h4>${bars(r.byAssignee,'name')}</div><div class="list"><h4>Per tipe</h4>${bars(r.byType,'type')}</div>
+  <div class="list"><h4>Velocity (poin selesai per sprint)</h4>${r.velocity.length?r.velocity.map(v=>`<div class="row sp" style="padding:6px 0"><span>${esc(v.name)}</span><b>${+v.points_done||0} poin</b></div>`).join(''):'<div class="empty">Selesaikan sprint pertama untuk melihat velocity.</div>'}</div></div>`}};
+async function drop(e,sid){e.preventDefault();const id=e.dataTransfer.getData('t');if(!id)return;await act(()=>api(`/issues/${id}/move`,{method:'PATCH',body:{status_id:sid}}));refresh()}
+function newProject(){modal(`<h3>Project baru</h3><form onsubmit="return saveProject(event)"><label>Nama</label><input name="name" required><label>Key (2–10 huruf kapital, mis. WEB)</label><input name="key" pattern="[A-Za-z][A-Za-z0-9]{1,9}" required><label>Deskripsi</label><textarea name="description"></textarea><div class="row" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn" onclick="closeM()">Batal</button><button class="btn p">Buat project</button></div></form>`,440)}
+async function saveProject(e){e.preventDefault();await act(async()=>{const p=await api('/projects',{method:'POST',body:Object.fromEntries(new FormData(e.target))});S.pid=p.id;S.projects=await api('/projects');closeM();await loadProject()});return false}
+function newSprint(){modal(`<h3>Sprint baru</h3><form onsubmit="return saveSprint(event)"><label>Nama</label><input name="name" value="Sprint ${S.sprints.length+1}" required><label>Tujuan sprint</label><input name="goal"><div class="g2"><div><label>Mulai</label><input type="date" name="start_date"></div><div><label>Selesai</label><input type="date" name="end_date"></div></div><div class="row" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn" onclick="closeM()">Batal</button><button class="btn p">Buat sprint</button></div></form>`,440)}
+async function saveSprint(e){e.preventDefault();const b=Object.fromEntries([...new FormData(e.target)].filter(x=>x[1]));await act(async()=>{await api(`/projects/${S.pid}/sprints`,{method:'POST',body:b});S.sprints=await api(`/projects/${S.pid}/sprints`);closeM();refresh()});return false}
+async function sprintAct(id,a){await act(async()=>{await api(`/projects/${S.pid}/sprints/${id}/${a}`,{method:'POST',body:{}});S.sprints=await api(`/projects/${S.pid}/sprints`);toast(a=='start'?'Sprint dimulai':'Sprint selesai, issue yang belum selesai kembali ke backlog');refresh()})}
+function createIssue(sid=''){modal(`<h3>Buat issue</h3><form onsubmit="return saveIssue(event)"><div class="g2"><div><label>Tipe</label><select name="type">${opts(TYPES,'task')}</select></div><div><label>Prioritas</label><select name="priority">${opts(PRIS,'medium')}</select></div></div>
+ <label>Judul</label><input name="title" required autofocus><label>Deskripsi</label><textarea name="description"></textarea>
+ <div class="g2"><div><label>Penanggung jawab</label><select name="assignee_id">${opts(mem(),'','Belum ditugaskan')}</select></div><div><label>Sprint</label><select name="sprint_id">${opts(spOpts(),sid,'Backlog')}</select></div><div><label>Story points</label><input name="story_points" type="number" step="0.5" min="0"></div><div><label>Tenggat</label><input name="due_date" type="date"></div></div>
+ <div class="row" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn" onclick="closeM()">Batal</button><button class="btn p">Buat issue</button></div></form>`)}
+async function saveIssue(e){e.preventDefault();const b=Object.fromEntries([...new FormData(e.target)].filter(x=>x[1]));b.project_id=S.pid;await act(async()=>{await api('/issues',{method:'POST',body:b});closeM();toast('Issue dibuat');refresh()});return false}
+const FN={status_id:'status',assignee_id:'penanggung jawab',sprint_id:'sprint',story_points:'story points',due_date:'tenggat',original_estimate_min:'estimasi (menit)',parent_id:'parent'};
+const nm=(f,v)=>v==null?'kosong':f=='status_id'?(S.P.statuses.find(s=>s.id==v)||{}).name:f=='assignee_id'?(S.P.members.find(m=>m.id==v)||{}).name:f=='sprint_id'?(S.sprints.find(s=>s.id==v)||{}).name:f=='due_date'?dt(v):v;
+async function openIssue(id,tab='c'){await act(async()=>{const i=await api('/issues/'+id),ac=await api(`/issues/${id}/activity`);
+ const f=(l,h)=>`<label>${l}</label>${h}`,sel=(k,o,v,n)=>`<select onchange="upd(${id},'${k}',this.value)">${opts(o,v,n)}</select>`;
+ const body=tab=='c'?`<form onsubmit="return addC(event,${id})"><textarea name="body" placeholder="Tulis komentar…" required style="min-height:60px"></textarea><button class="btn p s" style="margin-top:8px">Kirim komentar</button></form><div style="margin-top:16px">${i.comments.slice().reverse().map(c=>`<div class="cm">${av(c.user_name,c.user_id)}<div class="b"><small><b>${esc(c.user_name)}</b> · ${dt(c.created_at)}</small><br>${esc(c.body)}</div></div>`).join('')}</div>`
+ :tab=='a'?ac.map(a=>`<div class="cm">${av(a.user_name,a.user_id)}<div class="b"><small>${dt(a.created_at)}</small><br><b>${esc(a.user_name)}</b> mengubah ${FN[a.field]||a.field}: ${esc(nm(a.field,a.old_value))} → <b>${esc(nm(a.field,a.new_value))}</b></div></div>`).join('')||'<div class="empty">Belum ada perubahan.</div>'
+ :`<form class="row" onsubmit="return addW(event,${id})"><input name="m" type="number" min="1" placeholder="Menit" required style="width:100px"><input name="d" placeholder="Apa yang dikerjakan?"><button class="btn p s">Catat</button></form><p class="sub" style="margin-top:12px">Total waktu tercatat: <b>${dur(i.time_spent_min)}</b></p>${i.worklogs.map(w=>`<div class="li" style="cursor:default"><b>${dur(w.time_spent_min)}</b><span class="t">${esc(w.description)}</span><span class="key">${dt(w.started_at)}</span></div>`).join('')}`;
+ modal(`<div class="iss"><div><div class="row">${ti(i.type)}<span class="key">${esc(i.issue_key)}</span></div><input class="tt" value="${esc(i.title)}" onchange="upd(${id},'title',this.value)">
+  ${f('Deskripsi',`<textarea onchange="upd(${id},'description',this.value)" style="min-height:110px" placeholder="Tambahkan deskripsi…">${esc(i.description)}</textarea>`)}
+  ${i.subtasks.length?f('Subtask',i.subtasks.map(s=>`<div class="li" onclick="openIssue(${s.id})">${ti(s.type)}<span class="key">${esc(S.P.key)}-${s.number}</span><span class="t">${esc(s.title)}</span></div>`).join('')):''}
+  <div class="tabs">${[['c','Komentar ('+i.comments.length+')'],['a','Riwayat'],['w','Waktu kerja']].map(([k,l])=>`<button class="${tab==k?'on':''}" onclick="openIssue(${id},'${k}')">${l}</button>`).join('')}</div>${body}</div>
+  <div>${f('Status',sel('status_id',stOpts(),i.status_id))}${f('Penanggung jawab',sel('assignee_id',mem(),i.assignee_id,'Belum ditugaskan'))}${f('Tipe',sel('type',TYPES,i.type))}${f('Prioritas',sel('priority',PRIS,i.priority))}
+  ${f('Sprint',sel('sprint_id',spOpts(),i.sprint_id,'Backlog'))}${f('Story points',`<input type="number" step="0.5" value="${i.story_points??''}" onchange="upd(${id},'story_points',this.value)">`)}${f('Tenggat',`<input type="date" value="${dt(i.due_date)}" onchange="upd(${id},'due_date',this.value)">`)}
+  <div class="row" style="margin-top:18px"><button class="btn s" onclick="watch(${id})">${i.watchers.includes(S.user.id)?'Berhenti mengikuti':'Ikuti'}</button><button class="btn s g" style="color:var(--red)" onclick="del(${id})">Hapus</button><button class="btn s g" onclick="closeM()">Tutup</button></div></div></div>`,860)})}
+async function upd(id,k,v){await act(async()=>{await api('/issues/'+id,{method:'PUT',body:{[k]:v}});toast('Perubahan disimpan');refresh();openIssue(id)})}
+async function addC(e,id){e.preventDefault();await act(async()=>{await api(`/issues/${id}/comments`,{method:'POST',body:{body:e.target.body.value}});openIssue(id)});return false}
+async function addW(e,id){e.preventDefault();await act(async()=>{await api(`/issues/${id}/worklogs`,{method:'POST',body:{time_spent_min:+e.target.m.value,description:e.target.d.value}});openIssue(id,'w')});return false}
+async function watch(id){const i=await api('/issues/'+id);await act(()=>api(`/issues/${id}/watch`,{method:i.watchers.includes(S.user.id)?'DELETE':'POST'}));openIssue(id)}
+async function del(id){if(!confirm('Hapus issue ini secara permanen?'))return;await act(async()=>{await api('/issues/'+id,{method:'DELETE'});closeM();refresh()})}
+async function team(){const us=await api('/auth/users');modal(`<h3>Tim ${esc(S.P.name)}</h3><div style="margin:12px 0">${S.P.members.map(m=>`<div class="li" style="cursor:default">${av(m.name,m.id)}<span class="t">${esc(m.name)} <span class="key">${esc(m.email)}</span></span><span class="pill">${m.role}</span></div>`).join('')}</div>
+ <form class="row" onsubmit="return addM(event)"><select name="user_id">${opts(us.filter(u=>!S.P.members.some(m=>m.id==u.id)).map(u=>[u.id,u.name+' ('+u.email+')']),'','Pilih pengguna')}</select><select name="role" style="width:110px">${opts([['member','member'],['admin','admin'],['viewer','viewer']],'member')}</select><button class="btn p">Tambah</button></form>`,520)}
+async function addM(e){e.preventDefault();const b=Object.fromEntries(new FormData(e.target));if(!b.user_id)return false;await act(async()=>{await api(`/projects/${S.pid}/members`,{method:'POST',body:{user_id:+b.user_id,role:b.role}});S.P=await api('/projects/'+S.pid);team()});return false}
+async function showNotifs(){const n=await api('/notifications');modal(`<div class="row sp"><h3>Notifikasi</h3><button class="btn s" onclick="readAll()">Tandai semua dibaca</button></div><div style="margin-top:12px">${n.map(x=>`<div class="li" style="cursor:default;${x.is_read?'color:var(--mut)':'font-weight:600'}"><span class="t" style="white-space:normal">${esc(x.message)}</span><span class="key">${dt(x.created_at)}</span></div>`).join('')||'<div class="empty">Tidak ada notifikasi.</div>'}</div>`,520)}
+async function readAll(){await api('/notifications/read-all',{method:'POST'});closeM();loadNotifs()}
+boot();
+</script></body></html>
