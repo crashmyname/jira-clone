@@ -149,9 +149,30 @@ async function addC(e,id){e.preventDefault();await act(async()=>{await api(`/iss
 async function addW(e,id){e.preventDefault();await act(async()=>{await api(`/issues/${id}/worklogs`,{method:'POST',body:{time_spent_min:+e.target.m.value,description:e.target.d.value}});openIssue(id,'w')});return false}
 async function watch(id){const i=await api('/issues/'+id);await act(()=>api(`/issues/${id}/watch`,{method:i.watchers.includes(S.user.id)?'DELETE':'POST'}));openIssue(id)}
 async function del(id){if(!confirm('Hapus issue ini secara permanen?'))return;await act(async()=>{await api('/issues/'+id,{method:'DELETE'});closeM();refresh()})}
-async function team(){const us=await api('/auth/users');modal(`<h3>Tim ${esc(S.P.name)}</h3><div style="margin:12px 0">${S.P.members.map(m=>`<div class="li" style="cursor:default">${av(m.name,m.id)}<span class="t">${esc(m.name)} <span class="key">${esc(m.email)}</span></span><span class="pill">${m.role}</span></div>`).join('')}</div>
- <form class="row" onsubmit="return addM(event)"><select name="user_id">${opts(us.filter(u=>!S.P.members.some(m=>m.id==u.id)).map(u=>[u.id,u.name+' ('+u.email+')']),'','Pilih pengguna')}</select><select name="role" style="width:110px">${opts([['member','member'],['admin','admin'],['viewer','viewer']],'member')}</select><button class="btn p">Tambah</button></form>`,520)}
+async function team(){
+  const us=await api('/auth/users');
+  modal(`<h3>Tim ${esc(S.P.name)}</h3>
+  <div style="margin:12px 0">${S.P.members.map(m=>`<div class="li" style="cursor:default">${av(m.name,m.id)}
+    <span class="t">${esc(m.name)} <span class="key">${esc(m.email)}</span></span>
+    <span class="pill">${m.role}</span>
+    ${m.id==S.user.id?'':`<button class="btn s g" style="color:var(--red)" onclick="removeM(${m.id})">Hapus</button>`}
+  </div>`).join('')}</div>
+  <form class="row" onsubmit="return addM(event)">
+    <select name="user_id">${opts(us.filter(u=>!S.P.members.some(m=>m.id==u.id)).map(u=>[u.id,u.name+' ('+u.email+')']),'','Pilih pengguna')}</select>
+    <select name="role" style="width:110px">${opts([['member','member'],['admin','admin'],['viewer','viewer']],'member')}</select>
+    <button class="btn p">Tambah</button>
+  </form>`,520);
+}
 async function addM(e){e.preventDefault();const b=Object.fromEntries(new FormData(e.target));if(!b.user_id)return false;await act(async()=>{await api(`/projects/${S.pid}/members`,{method:'POST',body:{user_id:+b.user_id,role:b.role}});S.P=await api('/projects/'+S.pid);team()});return false}
+async function removeM(uid){
+  if(!confirm('Keluarkan anggota ini dari project?'))return;
+  await act(async()=>{
+    await api(`/projects/${S.pid}/members/${uid}`,{method:'DELETE'});
+    S.P=await api('/projects/'+S.pid);
+    toast('Anggota dikeluarkan');
+    team();
+  });
+}
 async function showNotifs(){const n=await api('/notifications');modal(`<div class="row sp"><h3>Notifikasi</h3><button class="btn s" onclick="readAll()">Tandai semua dibaca</button></div><div style="margin-top:12px">${n.map(x=>`<div class="li" style="cursor:default;${x.is_read?'color:var(--mut)':'font-weight:600'}"><span class="t" style="white-space:normal">${esc(x.message)}</span><span class="key">${dt(x.created_at)}</span></div>`).join('')||'<div class="empty">Tidak ada notifikasi.</div>'}</div>`,520)}
 async function readAll(){await api('/notifications/read-all',{method:'POST'});closeM();loadNotifs()}
 boot();
