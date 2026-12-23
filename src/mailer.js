@@ -1,14 +1,24 @@
 const nodemailer = require('nodemailer');
+const dns = require('dns').promises;
 const { tr } = require('./i18n');
-let tx = null;
-const transport = () => {
-  if (tx || !process.env.SMTP_HOST) return tx;
+// Server sering tidak punya rute IPv6 (error ENETUNREACH). Resolve hostname ke IPv4 sendiri,
+// lalu sambungkan ke IP itu; sertifikat TLS tetap diverifikasi terhadap nama host aslinya.
+let tx = null, txAt = 0;
+async function transport() {
+  const host = process.env.SMTP_HOST;
+  if (!host) return null;
+  if (tx && Date.now() - txAt < 10 * 60 * 1000) return tx; // resolve ulang tiap 10 menit
+  let target = host;
+  try { target = (await dns.lookup(host, { family: 4 })).address; }
+  catch (e) { console.warn(`[mail] alamat IPv4 untuk ${host} tidak ditemukan (${e.code || e.message}), memakai nama host`); }
   tx = nodemailer.createTransport({
-    host: process.env.SMTP_HOST, port: +process.env.SMTP_PORT || 587, secure: process.env.SMTP_SECURE === 'true',
+    host: target, port: +process.env.SMTP_PORT || 587, secure: process.env.SMTP_SECURE === 'true',
+    servername: host, tls: { servername: host },
     auth: process.env.SMTP_USER ? { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS } : undefined,
   });
+  txAt = Date.now();
   return tx;
-};
+}
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function layout(lang, title, body, link, linkText) {
@@ -20,7 +30,7 @@ function layout(lang, title, body, link, linkText) {
 }
 
 async function sendMail(to, subject, html) {
-  const x = transport();
+  const x = await transport();
   if (!x) { console.log(`[mail] SMTP belum dikonfigurasi, email dilewati: "${subject}" -> ${to}`); return false; }
   try { await x.sendMail({ from: process.env.MAIL_FROM || process.env.SMTP_USER, to, subject, html }); return true; }
   catch (e) { console.error(`[mail] gagal kirim ke ${to}:`, e.message); return false; }
