@@ -18,8 +18,8 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   const { name, description } = req.body;
   const key = String(req.body.key || '').toUpperCase();
-  if (!name || !/^[A-Z][A-Z0-9]{1,9}$/.test(key)) throw httpError(422, 'name wajib & key harus 2-10 huruf/angka kapital');
-  if (await db('projects').where({ key }).first()) throw httpError(409, 'Key project sudah dipakai');
+  if (!name || !/^[A-Z][A-Z0-9]{1,9}$/.test(key)) throw httpError(422, 'e.project_key');
+  if (await db('projects').where({ key }).first()) throw httpError(409, 'e.key_taken');
   const project = await db.transaction(async (trx) => {
     const [id] = await trx('projects').insert({ key, name, description, lead_id: req.user.id });
     await trx('project_members').insert({ project_id: id, user_id: req.user.id, role: 'admin' });
@@ -31,7 +31,7 @@ router.post('/', async (req, res) => {
 
 router.get('/:projectId', projectRole('viewer'), async (req, res) => {
   const p = await db('projects').where({ id: req.params.projectId }).first();
-  if (!p) throw httpError(404, 'Project tidak ditemukan');
+  if (!p) throw httpError(404, 'e.project_not_found');
   res.json({ ...p,
     statuses: await db('statuses').where({ project_id: p.id }).orderBy('position'),
     members: await db('project_members as pm').join('users as u', 'u.id', 'pm.user_id')
@@ -54,14 +54,13 @@ router.delete('/:projectId', projectRole('admin'), async (req, res) => {
 // ---- Members
 router.post('/:projectId/members', projectRole('admin'), async (req, res) => {
   const { user_id, role = 'member' } = req.body;
-  if (!(await db('users').where({ id: user_id }).first())) throw httpError(404, 'User tidak ditemukan');
+  if (!(await db('users').where({ id: user_id }).first())) throw httpError(404, 'e.user_not_found');
   const existed = await db('project_members').where({ project_id: req.params.projectId, user_id }).first();
   await db('project_members').insert({ project_id: req.params.projectId, user_id, role })
     .onConflict(['project_id', 'user_id']).merge({ role });
   if (!existed) {
     const pr = await db('projects').where({ id: req.params.projectId }).first('name');
-    await notifyUser(user_id, `${req.user.name} menambahkan Anda ke project ${pr.name}`, `Anda ditambahkan ke project ${pr.name}`,
-      `<p>${req.user.name} menambahkan Anda ke project <b>${pr.name}</b> sebagai ${role}.</p>`, `${appUrl()}/`);
+    await notifyUser(user_id, 'n.added', { actor: req.user.name, project: pr.name, role }, `${appUrl()}/`);
   }
   res.status(201).json({ project_id: +req.params.projectId, user_id, role });
 });
@@ -89,7 +88,7 @@ router.put('/:projectId/statuses/:id', projectRole('admin'), async (req, res) =>
 
 router.delete('/:projectId/statuses/:id', projectRole('admin'), async (req, res) => {
   const used = await db('issues').where({ status_id: req.params.id }).first();
-  if (used) throw httpError(409, 'Status masih dipakai oleh issue');
+  if (used) throw httpError(409, 'e.status_in_use');
   await db('statuses').where({ id: req.params.id, project_id: req.params.projectId }).del();
   res.status(204).end();
 });
@@ -125,7 +124,7 @@ router.put('/:projectId/sprints/:id', projectRole('member'), async (req, res) =>
 
 router.post('/:projectId/sprints/:id/start', projectRole('member'), async (req, res) => {
   if (await db('sprints').where({ project_id: req.params.projectId, state: 'active' }).first())
-    throw httpError(409, 'Sudah ada sprint aktif');
+    throw httpError(409, 'e.sprint_active');
   await db('sprints').where({ id: req.params.id, project_id: req.params.projectId })
     .update({ state: 'active', start_date: req.body.start_date || db.fn.now() });
   res.json(await db('sprints').where({ id: req.params.id }).first());

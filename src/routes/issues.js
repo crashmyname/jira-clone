@@ -20,7 +20,7 @@ const { notify, mention } = require('../notify');
 // Load issue + cek akses project
 async function loadIssue(req, min = 'viewer') {
   const issue = await db('issues').where({ id: req.params.id }).first();
-  if (!issue) throw httpError(404, 'Issue tidak ditemukan');
+  if (!issue) throw httpError(404, 'e.issue_not_found');
   await assertProjectRole(req.user, issue.project_id, min);
   return issue;
 }
@@ -47,7 +47,7 @@ async function getLinks(id) {
 // ---- List + filter + search
 router.get('/', async (req, res) => {
   const { project_id, status_id, assignee_id, reporter_id, type, priority, sprint_id, parent_id, label_id, q } = req.query;
-  if (!project_id) throw httpError(422, 'project_id wajib');
+  if (!project_id) throw httpError(422, 'e.project_id_required');
   await assertProjectRole(req.user, project_id, 'viewer');
   const page = Math.max(+req.query.page || 1, 1), limit = Math.min(+req.query.limit || 25, 100);
   const base = db('issues as i').where('i.project_id', project_id);
@@ -74,7 +74,7 @@ router.get('/', async (req, res) => {
 // ---- Create
 router.post('/', async (req, res) => {
   const b = req.body;
-  if (!b.project_id || !b.title) throw httpError(422, 'project_id dan title wajib');
+  if (!b.project_id || !b.title) throw httpError(422, 'e.issue_required');
   await assertProjectRole(req.user, b.project_id, 'member');
   const issue = await db.transaction(async (trx) => {
     await trx('projects').where({ id: b.project_id }).increment('issue_counter', 1);
@@ -90,7 +90,7 @@ router.post('/', async (req, res) => {
     await trx('issue_watchers').insert({ issue_id: id, user_id: req.user.id });
     const created = await trx('issues').where({ id }).first();
     created.issue_key = `${key}-${issue_counter}`;
-    if (created.assignee_id) await notify(trx, created, req.user.id, `Anda ditugaskan ke ${created.issue_key}: ${created.title}`);
+    if (created.assignee_id) await notify(trx, created, req.user.id, 'n.assigned', { key: created.issue_key, title: created.title });
     return created;
   });
   res.status(201).json(issue);
@@ -99,7 +99,7 @@ router.post('/', async (req, res) => {
 // ---- Ekspor CSV
 router.get('/export', async (req, res) => {
   const pid = req.query.project_id;
-  if (!pid) throw httpError(422, 'project_id wajib');
+  if (!pid) throw httpError(422, 'e.project_id_required');
   await assertProjectRole(req.user, pid, 'viewer');
   const rows = await db('issues as i').join('projects as p', 'p.id', 'i.project_id').join('statuses as s', 's.id', 'i.status_id')
     .leftJoin('users as a', 'a.id', 'i.assignee_id').leftJoin('users as r', 'r.id', 'i.reporter_id').leftJoin('sprints as sp', 'sp.id', 'i.sprint_id')
@@ -122,7 +122,7 @@ router.get('/key/:key', async (req, res) => {
   const [pk, num] = req.params.key.split('-');
   const row = await db('issues as i').join('projects as p', 'p.id', 'i.project_id')
     .where({ 'p.key': pk, 'i.number': num }).first('i.id');
-  if (!row) throw httpError(404, 'Issue tidak ditemukan');
+  if (!row) throw httpError(404, 'e.issue_not_found');
   req.params.id = row.id;
   return detail(req, res);
 });
@@ -161,7 +161,7 @@ router.put('/:id', async (req, res) => {
   const updated = await db.transaction(async (trx) => {
     if (upd.status_id) {
       const st = await trx('statuses').where({ id: upd.status_id, project_id: issue.project_id }).first();
-      if (!st) throw httpError(422, 'status_id tidak valid untuk project ini');
+      if (!st) throw httpError(422, 'e.status_invalid_project');
       upd.resolved_at = st.category === 'done' ? trx.fn.now() : null;
     }
     const logs = Object.keys(upd).filter((k) => TRACKED.includes(k) && String(issue[k] ?? '') !== String(upd[k] ?? ''))
@@ -170,7 +170,7 @@ router.put('/:id', async (req, res) => {
     if (logs.length) await trx('activity_logs').insert(logs);
     if (req.body.label_ids) await setLabels(trx, issue.id, issue.project_id, req.body.label_ids);
     const fresh = await trx('issues').where({ id: issue.id }).first();
-    if (logs.length) await notify(trx, fresh, req.user.id, `Issue #${fresh.number} diperbarui: ${logs.map((l) => l.field).join(', ')}`,
+    if (logs.length) await notify(trx, fresh, req.user.id, 'n.updated', { n: fresh.number, fields: logs.map((l) => l.field) },
       logs.some((l) => l.field === 'assignee_id') ? [fresh.assignee_id] : []);
     return fresh;
   });
@@ -185,13 +185,13 @@ router.patch('/:id/move', async (req, res) => {
   let st = null;
   if (status_id && status_id !== issue.status_id) {
     st = await db('statuses').where({ id: status_id, project_id: issue.project_id }).first();
-    if (!st) throw httpError(422, 'status_id tidak valid');
+    if (!st) throw httpError(422, 'e.status_invalid');
     upd.status_id = status_id; upd.resolved_at = st.category === 'done' ? db.fn.now() : null;
     await db('activity_logs').insert({ issue_id: issue.id, user_id: req.user.id, field: 'status_id', old_value: String(issue.status_id), new_value: String(status_id) });
   }
   await db('issues').where({ id: issue.id }).update(upd);
   const fresh = await db('issues').where({ id: issue.id }).first();
-  if (st) await notify(db, fresh, req.user.id, `${req.user.name} memindahkan issue #${fresh.number} ke "${st.name}"`);
+  if (st) await notify(db, fresh, req.user.id, 'n.moved', { actor: req.user.name, n: fresh.number, status: st.name });
   res.json(fresh);
 });
 
@@ -205,9 +205,9 @@ router.delete('/:id', async (req, res) => {
 // ---- Comments
 router.post('/:id/comments', async (req, res) => {
   const issue = await loadIssue(req, 'member');
-  if (!req.body.body) throw httpError(422, 'body wajib');
+  if (!req.body.body) throw httpError(422, 'e.body_required');
   const [id] = await db('comments').insert({ issue_id: issue.id, user_id: req.user.id, body: req.body.body });
-  await notify(db, issue, req.user.id, `${req.user.name} berkomentar di issue #${issue.number}`);
+  await notify(db, issue, req.user.id, 'n.commented', { actor: req.user.name, n: issue.number });
   await mention(issue, req.user, req.body.body);
   res.status(201).json(await db('comments').where({ id }).first());
 });
@@ -215,7 +215,7 @@ router.post('/:id/comments', async (req, res) => {
 router.put('/:id/comments/:cid', async (req, res) => {
   const issue = await loadIssue(req, 'member');
   const n = await db('comments').where({ id: req.params.cid, issue_id: issue.id, user_id: req.user.id }).update({ body: req.body.body, updated_at: db.fn.now() });
-  if (!n) throw httpError(404, 'Komentar tidak ditemukan / bukan milik Anda');
+  if (!n) throw httpError(404, 'e.comment_not_yours');
   res.json(await db('comments').where({ id: req.params.cid }).first());
 });
 
@@ -223,14 +223,14 @@ router.delete('/:id/comments/:cid', async (req, res) => {
   const issue = await loadIssue(req, 'member');
   const q = db('comments').where({ id: req.params.cid, issue_id: issue.id });
   if (req.user.role !== 'admin') q.where({ user_id: req.user.id });
-  if (!(await q.del())) throw httpError(404, 'Komentar tidak ditemukan');
+  if (!(await q.del())) throw httpError(404, 'e.comment_not_found');
   res.status(204).end();
 });
 
 // ---- Attachments
 router.post('/:id/attachments', upload.single('file'), async (req, res) => {
   const issue = await loadIssue(req, 'member');
-  if (!req.file) throw httpError(422, 'file wajib');
+  if (!req.file) throw httpError(422, 'e.file_required');
   const [id] = await db('attachments').insert({ issue_id: issue.id, user_id: req.user.id, filename: req.file.filename,
     original_name: req.file.originalname, mime_type: req.file.mimetype, size: req.file.size });
   res.status(201).json(await db('attachments').where({ id }).first());
@@ -239,7 +239,7 @@ router.post('/:id/attachments', upload.single('file'), async (req, res) => {
 router.get('/:id/attachments/:aid/download', async (req, res) => {
   const issue = await loadIssue(req);
   const a = await db('attachments').where({ id: req.params.aid, issue_id: issue.id }).first();
-  if (!a) throw httpError(404, 'File tidak ditemukan');
+  if (!a) throw httpError(404, 'e.file_not_found');
   res.download(path.join(__dirname, '../../uploads', a.filename), a.original_name);
 });
 
@@ -253,7 +253,7 @@ router.delete('/:id/attachments/:aid', async (req, res) => {
 router.post('/:id/worklogs', async (req, res) => {
   const issue = await loadIssue(req, 'member');
   const { time_spent_min, description, started_at } = req.body;
-  if (!time_spent_min) throw httpError(422, 'time_spent_min wajib');
+  if (!time_spent_min) throw httpError(422, 'e.time_required');
   const [id] = await db('worklogs').insert({ issue_id: issue.id, user_id: req.user.id, time_spent_min, description,
     started_at: started_at || new Date().toISOString().slice(0, 10) });
   res.status(201).json(await db('worklogs').where({ id }).first());
@@ -281,7 +281,7 @@ router.delete('/:id/watch', async (req, res) => {
 router.post('/:id/links', async (req, res) => {
   const issue = await loadIssue(req, 'member');
   const target = await db('issues').where({ id: req.body.target_id, project_id: issue.project_id }).first();
-  if (!target || target.id === issue.id) throw httpError(422, 'target_id tidak valid');
+  if (!target || target.id === issue.id) throw httpError(422, 'e.target_invalid');
   await db('issue_links').insert({ source_id: issue.id, target_id: target.id, type: req.body.type || 'relates' }).onConflict().ignore();
   res.status(201).json({ source_id: issue.id, target_id: target.id, type: req.body.type || 'relates' });
 });
@@ -294,7 +294,7 @@ router.delete('/:id/links/:lid', async (req, res) => {
 // ---- Edit massal / hapus massal
 router.post('/bulk', async (req, res) => {
   const { ids, changes = {}, delete: del } = req.body;
-  if (!Array.isArray(ids) || !ids.length || ids.length > 200) throw httpError(422, 'ids wajib diisi (maks 200)');
+  if (!Array.isArray(ids) || !ids.length || ids.length > 200) throw httpError(422, 'e.ids_required');
   const issues = await db('issues').whereIn('id', ids);
   const projects = [...new Set(issues.map((i) => i.project_id))];
   for (const pid of projects) await assertProjectRole(req.user, pid, del ? 'admin' : 'member');
@@ -304,17 +304,17 @@ router.post('/bulk', async (req, res) => {
   }
   const upd = {};
   for (const f of ['status_id', 'assignee_id', 'sprint_id', 'priority', 'type']) if (changes[f] !== undefined) upd[f] = changes[f] === '' ? null : changes[f];
-  if (!Object.keys(upd).length) throw httpError(422, 'Tidak ada perubahan');
+  if (!Object.keys(upd).length) throw httpError(422, 'e.no_changes');
   await db.transaction(async (trx) => {
     for (const i of issues) {
       const u = { ...upd };
       if (u.status_id) {
         const st = await trx('statuses').where({ id: u.status_id, project_id: i.project_id }).first();
-        if (!st) throw httpError(422, `Status tidak valid untuk issue #${i.number}`);
+        if (!st) throw httpError(422, 'e.status_invalid_issue', { n: i.number });
         u.resolved_at = st.category === 'done' ? trx.fn.now() : null;
       }
-      if (u.sprint_id && !(await trx('sprints').where({ id: u.sprint_id, project_id: i.project_id }).first())) throw httpError(422, `Sprint tidak valid untuk issue #${i.number}`);
-      if (u.assignee_id && !(await trx('project_members').where({ project_id: i.project_id, user_id: u.assignee_id }).first())) throw httpError(422, 'Penanggung jawab harus anggota project');
+      if (u.sprint_id && !(await trx('sprints').where({ id: u.sprint_id, project_id: i.project_id }).first())) throw httpError(422, 'e.sprint_invalid_issue', { n: i.number });
+      if (u.assignee_id && !(await trx('project_members').where({ project_id: i.project_id, user_id: u.assignee_id }).first())) throw httpError(422, 'e.assignee_member');
       const logs = Object.keys(upd).filter((k) => String(i[k] ?? '') !== String(upd[k] ?? ''))
         .map((k) => ({ issue_id: i.id, user_id: req.user.id, field: k, old_value: i[k] == null ? null : String(i[k]), new_value: upd[k] == null ? null : String(upd[k]) }));
       await trx('issues').where({ id: i.id }).update(u);
@@ -343,7 +343,7 @@ router.post('/:id/clone', async (req, res) => {
     await trx('issue_links').insert({ source_id: id, target_id: src.id, type: 'relates' });
     const c = await trx('issues').where({ id }).first();
     c.issue_key = `${key}-${issue_counter}`;
-    if (c.assignee_id) await notify(trx, c, req.user.id, `Anda ditugaskan ke ${c.issue_key}: ${c.title}`);
+    if (c.assignee_id) await notify(trx, c, req.user.id, 'n.assigned', { key: c.issue_key, title: c.title });
     return c;
   });
   res.status(201).json(clone);
