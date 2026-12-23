@@ -50,43 +50,26 @@ h2{margin:0;font-size:22px;letter-spacing:-.02em}.sub{color:var(--mut);margin:2p
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}.stats .list{padding:16px}.stats h4{margin:0 0 8px}
 #toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:50}#toast div{background:var(--ink);color:#fff;padding:10px 16px;border-radius:10px;margin-top:8px}
 .badge{background:var(--red);color:#fff;border-radius:10px;font-size:10px;padding:0 6px;margin-left:2px}
-#ld{position:fixed;top:0;left:0;height:3px;width:100%;z-index:60;opacity:0;transition:opacity .15s;
-  background:linear-gradient(90deg,transparent,var(--pr),transparent) no-repeat;background-size:40% 100%;animation:ld 1s linear infinite}
+#ld{position:fixed;top:0;left:0;height:3px;width:100%;z-index:60;opacity:0;transition:opacity .15s;background:linear-gradient(90deg,transparent,var(--pr),transparent) no-repeat;background-size:40% 100%;animation:ld 1s linear infinite}
 #ld.on{opacity:1}@keyframes ld{from{background-position:-40% 0}to{background-position:140% 0}}
-.spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;vertical-align:-2px;animation:sp .7s linear infinite}
-@keyframes sp{to{transform:rotate(360deg)}}
-.loadbox{display:flex;gap:10px;align-items:center;justify-content:center;padding:60px;color:var(--mut)}
-button:disabled{opacity:.6;cursor:progress}
+.spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;display:inline-block;vertical-align:-2px;animation:sp .7s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+.loadbox{display:flex;gap:10px;align-items:center;justify-content:center;padding:60px;color:var(--mut)}button:disabled{opacity:.6;cursor:progress}
+.chip{display:inline-block;border-radius:12px;padding:2px 10px;margin:0 6px 6px 0;font-size:12px;font-weight:600;border:1px solid transparent;cursor:pointer}.chip.off{background:#fff;color:var(--mut);border-color:var(--bd)}
+.chip a{text-decoration:none;margin-left:4px}hr{border:0;border-top:1px solid var(--bd);margin:20px 0}
 @media(max-width:800px){.shell{grid-template-columns:1fr}.side{position:static;height:auto}.iss,.g2{grid-template-columns:1fr}.page,.top{padding:14px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style></head><body><div id="ld"></div><div id="app"></div><div id="modal"></div><div id="toast"></div>
 <script>
-let pending=0;
-const LOAD='<div class="loadbox"><span class="spin"></span>Memuat…</div>';
-const unbusy=b=>{b.disabled=false;b.innerHTML=b._h;delete b.dataset.busy};
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const S={token:localStorage.token,user:null,projects:[],pid:null,P:null,sprints:[],view:'board',sprintId:'',q:'',notifs:[]};
 const TI={epic:'E',story:'S',task:'T',bug:'B',subtask:'s'},PRI={highest:'▲▲',high:'▲',medium:'■',low:'▼',lowest:'▼▼'};
-
-async function api(p,o={}){
-  pending++;$('#ld').classList.add('on');
-  try{
-    const r=await fetch('/api'+p,{method:o.method||'GET',headers:{'Content-Type':'application/json',...(S.token?{Authorization:'Bearer '+S.token}:{})},body:o.body?JSON.stringify(o.body):undefined});
-    if(r.status==204)return null;
-    const d=await r.json().catch(()=>({}));
-    if(!r.ok){if(r.status==401&&S.token)logout();throw new Error(d.error||'Terjadi kesalahan')}
-    return d;
-  }finally{
-    if(--pending==0){$('#ld').classList.remove('on');document.querySelectorAll('button[data-busy]').forEach(unbusy)}
-  }
-}
+async function api(p,o={}){pending++;$('#ld').classList.add('on');
+ try{const r=await fetch('/api'+p,{method:o.method||'GET',headers:{'Content-Type':'application/json',...(S.token?{Authorization:'Bearer '+S.token}:{})},body:o.body?JSON.stringify(o.body):undefined});
+  if(r.status==204)return null;const d=await r.json().catch(()=>({}));if(!r.ok){if(r.status==401&&S.token)logout();throw new Error(d.error||'Terjadi kesalahan')}return d}
+ finally{if(--pending==0){$('#ld').classList.remove('on');document.querySelectorAll('button[data-busy]').forEach(b=>{b.disabled=false;b.innerHTML=b._h;delete b.dataset.busy})}}}
 const toast=m=>{const d=document.createElement('div');d.textContent=m;$('#toast').append(d);setTimeout(()=>d.remove(),3500)};
-const act=async f=>{try{return await f()}catch(e){
-  toast(e.message);
-  if($('#modal .loadbox'))closeM();
-  const pg=document.querySelector('.page .loadbox');
-  if(pg)pg.innerHTML='Gagal memuat. <a href="#" onclick="refresh();return false">Coba lagi</a>';
-}};
+const act=async f=>{try{return await f()}catch(e){toast(e.message);if($('#modal .loadbox'))closeM();const pg=document.querySelector('.loadbox');if(pg)pg.innerHTML=`Gagal memuat. <a href="#" onclick="${document.querySelector('.page')?'refresh()':'boot()'};return false">Coba lagi</a>`}};
+document.addEventListener('submit',e=>{const b=e.target.querySelector('button:not([type=button])');if(!b)return;setTimeout(()=>{if(!pending)return;b._h=b.innerHTML;b.dataset.busy=1;b.disabled=true;b.innerHTML='<span class="spin"></span>'},0)});
 const av=(n,id)=>n?`<span class="av" title="${esc(n)}" style="background:hsl(${(id||1)*67%360} 45% 42%)">${esc(n.split(' ').map(w=>w[0]).slice(0,2).join('').toUpperCase())}</span>`:'<span class="av" style="background:#cbd5d1" title="Belum ditugaskan">?</span>';
 const ti=t=>`<span class="ti ${t}" title="${t}">${TI[t]}</span>`,dt=d=>d?String(d).slice(0,10):'',dur=m=>m?`${Math.floor(m/60)?Math.floor(m/60)+'j ':''}${m%60?m%60+'m':''}`:'0m';
 const modal=(h,w=560)=>$('#modal').innerHTML=`<div class="ov" onmousedown="if(event.target==this)closeM()"><div class="md" style="max-width:${w}px">${h}</div></div>`,closeM=()=>$('#modal').innerHTML='';
@@ -94,42 +77,31 @@ const opts=(a,v,n)=>(n?`<option value="">${n}</option>`:'')+a.map(([k,l])=>`<opt
 const mem=()=>S.P.members.map(m=>[m.id,m.name]),stOpts=()=>S.P.statuses.map(s=>[s.id,s.name]),spOpts=()=>S.sprints.filter(s=>s.state!='closed').map(s=>[s.id,s.name]);
 const TYPES=['story','task','bug','epic','subtask'].map(t=>[t,t]),PRIS=['highest','high','medium','low','lowest'].map(t=>[t,t]);
 
-function logout(){
-  delete localStorage.token;
-  Object.assign(S,{token:null,user:null,projects:[],pid:null,P:null,sprints:[],view:'board',sprintId:'',q:'',notifs:[]});
-  auth('login');
-}
+let pending=0;const LOAD='<div class="loadbox"><span class="spin"></span>Memuat…</div>';
+const isAdm=()=>S.user.role=='admin'||(S.P?.members.find(m=>m.id==S.user.id)||{}).role=='admin';
+function logout(){delete localStorage.token;Object.assign(S,{token:null,user:null,projects:[],pid:null,P:null,sprints:[],view:'board',sprintId:'',q:'',notifs:[]});auth('login')}
 function auth(mode){const reg=mode=='register';$('#app').innerHTML=`<div class="auth"><form class="box" onsubmit="return doAuth(event,'${mode}')"><h1>Taskflow</h1><p>${reg?'Buat akun baru':'Masuk untuk mengelola pekerjaan tim Anda'}</p>
  ${reg?'<label>Nama</label><input name="name" required>':''}<label>Email</label><input name="email" type="email" required><label>Kata sandi</label><input name="password" type="password" minlength="6" required>
- <button class="btn p" style="width:100%;margin-top:18px">${reg?'Daftar':'Masuk'}</button><p style="margin:14px 0 0;text-align:center">${reg?'Sudah punya akun?':'Belum punya akun?'} <a href="#" onclick="auth('${reg?'login':'register'}');return false">${reg?'Masuk':'Daftar'}</a></p></form></div>`}
+ <button class="btn p" style="width:100%;margin-top:18px">${reg?'Daftar':'Masuk'}</button>${reg?'':'<p style="margin:12px 0 0;text-align:center"><a href="#" onclick="forgot();return false">Lupa kata sandi?</a></p>'}
+ <p style="margin:14px 0 0;text-align:center">${reg?'Sudah punya akun?':'Belum punya akun?'} <a href="#" onclick="auth('${reg?'login':'register'}');return false">${reg?'Masuk':'Daftar'}</a></p></form></div>`}
 async function doAuth(e,mode){e.preventDefault();const b=Object.fromEntries(new FormData(e.target));await act(async()=>{const r=await api('/auth/'+mode,{method:'POST',body:b});S.token=localStorage.token=r.token;S.user=r.user;await boot()});return false}
-async function boot(){
-  if(!S.token)return auth('login'); $('#app').innerHTML=LOAD;
-  await act(async()=>{
-    S.user=await api('/auth/me');
-    S.projects=await api('/projects');
-    if(!S.projects.some(p=>p.id==S.pid)){S.pid=null;S.P=null}
-    if(!S.pid&&S.projects.length)S.pid=S.projects[0].id;
-    if(S.pid)await loadProject();
-    else shell('<div class="empty">Belum ada project. Buat project pertama Anda lewat tombol + di sidebar, atau minta admin project menambahkan Anda lewat menu Tim.</div>');
-    loadNotifs();
-  });
-}
+async function boot(){const h=location.hash;if(h.startsWith('#reset='))return resetScreen(h.slice(7));if(!S.token)return auth('login');$('#app').innerHTML=LOAD;
+ await act(async()=>{S.user=await api('/auth/me');S.projects=await api('/projects');const m=h.match(/^#issue=(\d+)/);let deep=null;
+  if(m){deep=+m[1];try{S.pid=(await api('/issues/'+deep)).project_id}catch{deep=null}}
+  if(!S.projects.some(p=>p.id==S.pid)){S.pid=null;S.P=null}if(!S.pid&&S.projects.length)S.pid=S.projects[0].id;
+  if(S.pid)await loadProject();else{S.view='dashboard';await go('dashboard')}
+  if(deep){history.replaceState(null,'',location.pathname);openIssue(deep)}loadNotifs()})}
 async function loadProject(){S.P=await api('/projects/'+S.pid);S.sprints=await api(`/projects/${S.pid}/sprints`);S.sprintId='';await go(S.view)}
 async function loadNotifs(){S.notifs=await api('/notifications?unread=true').catch(()=>[]);const b=$('#nb');if(b)b.innerHTML=S.notifs.length?`<span class="badge">${S.notifs.length}</span>`:''}
 function shell(content){const nv=(v,l)=>`<button class="nav ${S.view==v?'on':''}" onclick="go('${v}')">${l}</button>`;
- $('#app').innerHTML=`<div class="shell"><aside class="side"><div class="logo"><i></i>Taskflow</div>
+ $('#app').innerHTML=`<div class="shell"><aside class="side"><div class="logo"><i></i>Taskflow</div>${nv('dashboard','Untuk saya')}
  <div class="sec">Project <button class="btn g s" title="Project baru" onclick="newProject()">+</button></div>
- ${S.projects.map(p=>`<button class="nav ${p.id==S.pid?'on':''}" onclick="S.pid=${p.id};loadProject()"><b style="font-size:11px;color:var(--mut)">${esc(p.key)}</b> ${esc(p.name)}</button>`).join('')}
- ${S.P?`<div class="sec">Menu</div>${nv('board','Board')}${nv('backlog','Backlog')}${nv('reports','Laporan')}<button class="nav" onclick="team()">Tim</button>`:''}
- </aside><div class="main"><div class="top"><input id="q" placeholder="Cari issue di board atau backlog…" value="${esc(S.q)}" oninput="S.q=this.value;clearTimeout(window.qt);window.qt=setTimeout(()=>go(S.view),250)"><span class="sp"></span>
- ${S.P?'<button class="btn p" onclick="createIssue()">Buat issue</button>':''}<button class="btn" onclick="showNotifs()">Notifikasi<span id="nb"></span></button><span class="row">${av(S.user.name,S.user.id)}<button class="btn g s" onclick="logout()">Keluar</button></span></div>
+ ${S.projects.map(p=>`<button class="nav ${p.id==S.pid&&S.view!='dashboard'?'on':''}" onclick="S.pid=${p.id};S.view=S.view=='dashboard'?'board':S.view;loadProject()"><b style="font-size:11px;color:var(--mut)">${esc(p.key)}</b> ${esc(p.name)}</button>`).join('')}
+ ${S.P?`<div class="sec">${esc(S.P.name)}</div>${nv('board','Board')}${nv('backlog','Backlog')}${nv('reports','Laporan')}<button class="nav" onclick="team()">Tim</button>${isAdm()?'<button class="nav" onclick="settings()">Pengaturan</button>':''}`:''}
+ </aside><div class="main"><div class="top"><input id="q" placeholder="Cari issue di board atau backlog…" value="${esc(S.q)}" oninput="S.q=this.value;clearTimeout(window.qt);window.qt=setTimeout(()=>go(S.view,true),250)"><span class="sp"></span>
+ ${S.P?'<button class="btn p" onclick="createIssue()">Buat issue</button>':''}<button class="btn" onclick="showNotifs()">Notifikasi<span id="nb"></span></button><button class="btn g" title="Profil & kata sandi" onclick="profile()">${av(S.user.name,S.user.id)}</button></div>
  <div class="page">${content}</div></div></div>`;loadNotifs()}
-async function go(v,silent){
-  S.view=v;
-  if(!silent){const pg=document.querySelector('.page');if(pg)pg.innerHTML=LOAD}
-  await act(async()=>shell(await VIEWS[v]()));
-}
+async function go(v,silent){S.view=v;if(!silent){const pg=document.querySelector('.page');if(pg)pg.innerHTML=LOAD}await act(async()=>shell(await VIEWS[v]()))}
 const refresh=()=>go(S.view,true);
 const card=i=>`<div class="card" draggable="true" ondragstart="event.dataTransfer.setData('t',${i.id})" onclick="openIssue(${i.id})"><div class="t">${esc(i.title)}</div>
  <div class="row sp"><span class="row">${ti(i.type)}<span class="key">${esc(S.P.key)}-${i.number}</span><span class="pri ${i.priority}" title="${i.priority}">${PRI[i.priority]}</span>${i.story_points?`<span class="pts">${+i.story_points}</span>`:''}</span>${av(i.assignee_name,i.assignee_id)}</div></div>`;
@@ -155,23 +127,28 @@ async function saveProject(e){e.preventDefault();await act(async()=>{const p=awa
 function newSprint(){modal(`<h3>Sprint baru</h3><form onsubmit="return saveSprint(event)"><label>Nama</label><input name="name" value="Sprint ${S.sprints.length+1}" required><label>Tujuan sprint</label><input name="goal"><div class="g2"><div><label>Mulai</label><input type="date" name="start_date"></div><div><label>Selesai</label><input type="date" name="end_date"></div></div><div class="row" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn" onclick="closeM()">Batal</button><button class="btn p">Buat sprint</button></div></form>`,440)}
 async function saveSprint(e){e.preventDefault();const b=Object.fromEntries([...new FormData(e.target)].filter(x=>x[1]));await act(async()=>{await api(`/projects/${S.pid}/sprints`,{method:'POST',body:b});S.sprints=await api(`/projects/${S.pid}/sprints`);closeM();refresh()});return false}
 async function sprintAct(id,a){await act(async()=>{await api(`/projects/${S.pid}/sprints/${id}/${a}`,{method:'POST',body:{}});S.sprints=await api(`/projects/${S.pid}/sprints`);toast(a=='start'?'Sprint dimulai':'Sprint selesai, issue yang belum selesai kembali ke backlog');refresh()})}
-function createIssue(sid=''){modal(`<h3>Buat issue</h3><form onsubmit="return saveIssue(event)"><div class="g2"><div><label>Tipe</label><select name="type">${opts(TYPES,'task')}</select></div><div><label>Prioritas</label><select name="priority">${opts(PRIS,'medium')}</select></div></div>
+function createIssue(sid='',parent=''){modal(`<h3>${parent?'Buat subtask':'Buat issue'}</h3><form onsubmit="return saveIssue(event)"><input type="hidden" name="parent_id" value="${parent}"><div class="g2"><div><label>Tipe</label><select name="type">${opts(TYPES,parent?'subtask':'task')}</select></div><div><label>Prioritas</label><select name="priority">${opts(PRIS,'medium')}</select></div></div>
  <label>Judul</label><input name="title" required autofocus><label>Deskripsi</label><textarea name="description"></textarea>
  <div class="g2"><div><label>Penanggung jawab</label><select name="assignee_id">${opts(mem(),'','Belum ditugaskan')}</select></div><div><label>Sprint</label><select name="sprint_id">${opts(spOpts(),sid,'Backlog')}</select></div><div><label>Story points</label><input name="story_points" type="number" step="0.5" min="0"></div><div><label>Tenggat</label><input name="due_date" type="date"></div></div>
- <div class="row" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn" onclick="closeM()">Batal</button><button class="btn p">Buat issue</button></div></form>`)}
+ <div class="row" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn" onclick="closeM()">Batal</button><button class="btn p">Buat</button></div></form>`)}
 async function saveIssue(e){e.preventDefault();const b=Object.fromEntries([...new FormData(e.target)].filter(x=>x[1]));b.project_id=S.pid;await act(async()=>{await api('/issues',{method:'POST',body:b});closeM();toast('Issue dibuat');refresh()});return false}
 const FN={status_id:'status',assignee_id:'penanggung jawab',sprint_id:'sprint',story_points:'story points',due_date:'tenggat',original_estimate_min:'estimasi (menit)',parent_id:'parent'};
 const nm=(f,v)=>v==null?'kosong':f=='status_id'?(S.P.statuses.find(s=>s.id==v)||{}).name:f=='assignee_id'?(S.P.members.find(m=>m.id==v)||{}).name:f=='sprint_id'?(S.sprints.find(s=>s.id==v)||{}).name:f=='due_date'?dt(v):v;
-async function openIssue(id,tab='c'){ if(!$('#modal .md'))modal(LOAD,860); await act(async()=>{const i=await api('/issues/'+id),ac=await api(`/issues/${id}/activity`);
- const f=(l,h)=>`<label>${l}</label>${h}`,sel=(k,o,v,n)=>`<select onchange="upd(${id},'${k}',this.value)">${opts(o,v,n)}</select>`;
- const body=tab=='c'?`<form onsubmit="return addC(event,${id})"><textarea name="body" placeholder="Tulis komentar…" required style="min-height:60px"></textarea><button class="btn p s" style="margin-top:8px">Kirim komentar</button></form><div style="margin-top:16px">${i.comments.slice().reverse().map(c=>`<div class="cm">${av(c.user_name,c.user_id)}<div class="b"><small><b>${esc(c.user_name)}</b> · ${dt(c.created_at)}</small><br>${esc(c.body)}</div></div>`).join('')}</div>`
+const ATT={};
+async function openIssue(id,tab='c'){if(!$('#modal .md'))modal(LOAD,860);await act(async()=>{const[i,ac,ep]=await Promise.all([api('/issues/'+id),api(`/issues/${id}/activity`),api(`/issues?project_id=${S.pid}&type=epic&limit=100`)]);
+ const f=(l,h)=>`<label>${l}</label>${h}`,sel=(k,o,v,n)=>`<select onchange="upd(${id},'${k}',this.value)">${opts(o,v,n)}</select>`,ids=i.labels.map(l=>l.id);
+ i.attachments.forEach(a=>ATT[a.id]=a.original_name);
+ const body=tab=='c'?`<form onsubmit="return addC(event,${id})"><textarea name="body" placeholder="Tulis komentar… gunakan @email untuk menyebut anggota" required style="min-height:60px"></textarea><div class="row" style="margin-top:8px"><button class="btn p s">Kirim komentar</button><select style="width:auto" onchange="mentionIns(this)">${opts(S.P.members.map(m=>[m.email,m.name]),'','Sebut anggota…')}</select></div></form><div style="margin-top:16px">${i.comments.slice().reverse().map(c=>`<div class="cm">${av(c.user_name,c.user_id)}<div class="b"><small><b>${esc(c.user_name)}</b> · ${dt(c.created_at)} ${c.user_id==S.user.id||S.user.role=='admin'?`<a href="#" style="color:var(--red)" onclick="delC(${id},${c.id});return false">hapus</a>`:''}</small><br>${esc(c.body)}</div></div>`).join('')}</div>`
  :tab=='a'?ac.map(a=>`<div class="cm">${av(a.user_name,a.user_id)}<div class="b"><small>${dt(a.created_at)}</small><br><b>${esc(a.user_name)}</b> mengubah ${FN[a.field]||a.field}: ${esc(nm(a.field,a.old_value))} → <b>${esc(nm(a.field,a.new_value))}</b></div></div>`).join('')||'<div class="empty">Belum ada perubahan.</div>'
  :`<form class="row" onsubmit="return addW(event,${id})"><input name="m" type="number" min="1" placeholder="Menit" required style="width:100px"><input name="d" placeholder="Apa yang dikerjakan?"><button class="btn p s">Catat</button></form><p class="sub" style="margin-top:12px">Total waktu tercatat: <b>${dur(i.time_spent_min)}</b></p>${i.worklogs.map(w=>`<div class="li" style="cursor:default"><b>${dur(w.time_spent_min)}</b><span class="t">${esc(w.description)}</span><span class="key">${dt(w.started_at)}</span></div>`).join('')}`;
  modal(`<div class="iss"><div><div class="row">${ti(i.type)}<span class="key">${esc(i.issue_key)}</span></div><input class="tt" value="${esc(i.title)}" onchange="upd(${id},'title',this.value)">
   ${f('Deskripsi',`<textarea onchange="upd(${id},'description',this.value)" style="min-height:110px" placeholder="Tambahkan deskripsi…">${esc(i.description)}</textarea>`)}
-  ${i.subtasks.length?f('Subtask',i.subtasks.map(s=>`<div class="li" onclick="openIssue(${s.id})">${ti(s.type)}<span class="key">${esc(S.P.key)}-${s.number}</span><span class="t">${esc(s.title)}</span></div>`).join('')):''}
+  ${f('Label',(S.P.labels.map(l=>{const on=ids.includes(l.id),nx=on?ids.filter(x=>x!=l.id):[...ids,l.id];return `<span class="chip ${on?'':'off'}" style="${on?`background:${esc(l.color)}22;color:${esc(l.color)}`:''}" onclick='upd(${id},"label_ids",${JSON.stringify(nx)})'>${esc(l.name)}</span>`}).join('')||'<span class="sub">Belum ada label. Admin bisa menambahkannya di Pengaturan.</span>'))}
+  ${f('Subtask',i.subtasks.map(s=>`<div class="li" onclick="openIssue(${s.id})">${ti(s.type)}<span class="key">${esc(S.P.key)}-${s.number}</span><span class="t">${esc(s.title)}</span></div>`).join('')+`<button class="btn s" style="margin-top:6px" onclick="createIssue('',${id})">+ Subtask</button>`)}
+  ${f('Lampiran',i.attachments.map(a=>`<div class="li" style="cursor:default"><span class="t">${esc(a.original_name)}</span><span class="key">${Math.ceil(a.size/1024)} KB</span><button class="btn s g" onclick="dl(${id},${a.id})">Unduh</button><button class="btn s g" style="color:var(--red)" onclick="delAtt(${id},${a.id})">Hapus</button></div>`).join('')+`<input type="file" style="margin-top:6px" onchange="upl(${id},this)">`)}
   <div class="tabs">${[['c','Komentar ('+i.comments.length+')'],['a','Riwayat'],['w','Waktu kerja']].map(([k,l])=>`<button class="${tab==k?'on':''}" onclick="openIssue(${id},'${k}')">${l}</button>`).join('')}</div>${body}</div>
   <div>${f('Status',sel('status_id',stOpts(),i.status_id))}${f('Penanggung jawab',sel('assignee_id',mem(),i.assignee_id,'Belum ditugaskan'))}${f('Tipe',sel('type',TYPES,i.type))}${f('Prioritas',sel('priority',PRIS,i.priority))}
+  ${i.type!='epic'?f('Epic',sel('parent_id',ep.data.filter(e=>e.id!=id).map(e=>[e.id,e.issue_key+' '+e.title]),i.parent_id,'Tanpa epic')):''}
   ${f('Sprint',sel('sprint_id',spOpts(),i.sprint_id,'Backlog'))}${f('Story points',`<input type="number" step="0.5" value="${i.story_points??''}" onchange="upd(${id},'story_points',this.value)">`)}${f('Tenggat',`<input type="date" value="${dt(i.due_date)}" onchange="upd(${id},'due_date',this.value)">`)}
   <div class="row" style="margin-top:18px"><button class="btn s" onclick="watch(${id})">${i.watchers.includes(S.user.id)?'Berhenti mengikuti':'Ikuti'}</button><button class="btn s g" style="color:var(--red)" onclick="del(${id})">Hapus</button><button class="btn s g" onclick="closeM()">Tutup</button></div></div></div>`,860)})}
 async function upd(id,k,v){await act(async()=>{await api('/issues/'+id,{method:'PUT',body:{[k]:v}});toast('Perubahan disimpan');refresh();openIssue(id)})}
@@ -179,40 +156,113 @@ async function addC(e,id){e.preventDefault();await act(async()=>{await api(`/iss
 async function addW(e,id){e.preventDefault();await act(async()=>{await api(`/issues/${id}/worklogs`,{method:'POST',body:{time_spent_min:+e.target.m.value,description:e.target.d.value}});openIssue(id,'w')});return false}
 async function watch(id){const i=await api('/issues/'+id);await act(()=>api(`/issues/${id}/watch`,{method:i.watchers.includes(S.user.id)?'DELETE':'POST'}));openIssue(id)}
 async function del(id){if(!confirm('Hapus issue ini secara permanen?'))return;await act(async()=>{await api('/issues/'+id,{method:'DELETE'});closeM();refresh()})}
-async function team(){
-  if(!$('#modal .md'))modal(LOAD,520);
-  const us=await api('/auth/users');
-  modal(`<h3>Tim ${esc(S.P.name)}</h3>
-  <div style="margin:12px 0">${S.P.members.map(m=>`<div class="li" style="cursor:default">${av(m.name,m.id)}
-    <span class="t">${esc(m.name)} <span class="key">${esc(m.email)}</span></span>
-    <span class="pill">${m.role}</span>
-    ${m.id==S.user.id?'':`<button class="btn s g" style="color:var(--red)" onclick="removeM(${m.id})">Hapus</button>`}
-  </div>`).join('')}</div>
-  <form class="row" onsubmit="return addM(event)">
-    <select name="user_id">${opts(us.filter(u=>!S.P.members.some(m=>m.id==u.id)).map(u=>[u.id,u.name+' ('+u.email+')']),'','Pilih pengguna')}</select>
-    <select name="role" style="width:110px">${opts([['member','member'],['admin','admin'],['viewer','viewer']],'member')}</select>
-    <button class="btn p">Tambah</button>
-  </form>`,520);
-}
+async function team(){if(!$('#modal .md'))modal(LOAD,520);await act(async()=>{const us=await api('/auth/users'),adm=isAdm();
+ modal(`<h3>Tim ${esc(S.P.name)}</h3><div style="margin:12px 0">${S.P.members.map(m=>`<div class="li" style="cursor:default">${av(m.name,m.id)}<span class="t">${esc(m.name)} <span class="key">${esc(m.email)}</span></span>
+  ${adm&&m.id!=S.user.id?`<select style="width:auto" onchange="setRole(${m.id},this.value)">${opts([['member','member'],['admin','admin'],['viewer','viewer']],m.role)}</select><button class="btn s g" style="color:var(--red)" onclick="removeM(${m.id})">Hapus</button>`:`<span class="pill">${m.role}</span>`}</div>`).join('')}</div>
+ ${adm?`<form class="row" onsubmit="return addM(event)"><select name="user_id">${opts(us.filter(u=>!S.P.members.some(m=>m.id==u.id)).map(u=>[u.id,u.name+' ('+u.email+')']),'','Pilih pengguna')}</select><select name="role" style="width:110px">${opts([['member','member'],['admin','admin'],['viewer','viewer']],'member')}</select><button class="btn p">Tambah</button></form>`:'<p class="sub">Hanya admin project yang bisa mengelola anggota.</p>'}`,520)})}
 async function addM(e){e.preventDefault();const b=Object.fromEntries(new FormData(e.target));if(!b.user_id)return false;await act(async()=>{await api(`/projects/${S.pid}/members`,{method:'POST',body:{user_id:+b.user_id,role:b.role}});S.P=await api('/projects/'+S.pid);team()});return false}
-async function removeM(uid){
-  if(!confirm('Keluarkan anggota ini dari project?'))return;
-  await act(async()=>{
-    await api(`/projects/${S.pid}/members/${uid}`,{method:'DELETE'});
-    S.P=await api('/projects/'+S.pid);
-    toast('Anggota dikeluarkan');
-    team();
-  });
-}
-async function showNotifs(){if(!$('#modal .md'))modal(LOAD,520); const n=await api('/notifications');modal(`<div class="row sp"><h3>Notifikasi</h3><button class="btn s" onclick="readAll()">Tandai semua dibaca</button></div><div style="margin-top:12px">${n.map(x=>`<div class="li" style="cursor:default;${x.is_read?'color:var(--mut)':'font-weight:600'}"><span class="t" style="white-space:normal">${esc(x.message)}</span><span class="key">${dt(x.created_at)}</span></div>`).join('')||'<div class="empty">Tidak ada notifikasi.</div>'}</div>`,520)}
+async function showNotifs(){if(!$('#modal .md'))modal(LOAD,520);await act(async()=>{const n=await api('/notifications');modal(`<div class="row sp"><h3>Notifikasi</h3><button class="btn s" onclick="readAll()">Tandai semua dibaca</button></div><div style="margin-top:12px">${n.map(x=>`<div class="li" onclick="openNotif(${x.id},${x.issue_id||0})" style="${x.is_read?'color:var(--mut)':'font-weight:600'}"><span class="t" style="white-space:normal">${esc(x.message)}</span><span class="key">${dt(x.created_at)}</span></div>`).join('')||'<div class="empty">Belum ada notifikasi. Notifikasi muncul saat Anda ditugaskan, disebut, atau issue Anda berubah.</div>'}</div>`,520)})}
 async function readAll(){await api('/notifications/read-all',{method:'POST'});closeM();loadNotifs()}
-document.addEventListener('submit',e=>{
-  const b=e.target.querySelector('button:not([type=button])');
-  if(!b)return;
-  setTimeout(()=>{
-    if(!pending)return;
-    b._h=b.innerHTML;b.dataset.busy=1;b.disabled=true;b.innerHTML='<span class="spin"></span>';
-  },0);
-});
+
+VIEWS.dashboard=async()=>{const d=await api('/dashboard'),today=new Date().toISOString().slice(0,10);
+ const row=i=>`<div class="li" onclick="jump(${i.id},${i.project_id})">${ti(i.type)}<span class="key">${esc(i.issue_key)}</span><span class="t">${esc(i.title)}</span><span class="key">${esc(i.project_name)}</span><span class="pill">${esc(i.status_name)}</span>${i.due_date?`<span class="pill" style="${dt(i.due_date)<today?'background:#fee2e2;color:var(--red)':''}">${dt(i.due_date)}</span>`:''}<span class="pri ${i.priority}">${PRI[i.priority]}</span></div>`;
+ return `<h2>Halo, ${esc(S.user.name.split(' ')[0])}</h2><p class="sub">Ringkasan pekerjaan Anda.</p>${S.projects.length?'':'<div class="list"><div class="empty">Belum ada project. Buat lewat tombol + di sidebar, atau minta admin project menambahkan Anda lewat menu Tim.</div></div>'}
+ <div class="list"><div class="lh"><b>Ditugaskan ke saya</b><small>${d.assigned.length} issue aktif</small></div>${d.assigned.map(row).join('')||'<div class="empty">Tidak ada issue yang perlu Anda kerjakan.</div>'}</div>
+ <div class="list"><div class="lh"><b>Baru diperbarui</b></div>${d.recent.map(row).join('')||'<div class="empty">Belum ada aktivitas.</div>'}</div>`};
+async function jump(id,pid){await act(async()=>{if(pid!=S.pid){S.pid=pid;S.P=await api('/projects/'+pid);S.sprints=await api(`/projects/${pid}/sprints`)}openIssue(id)})}
+async function openNotif(nid,iid){await act(async()=>{await api(`/notifications/${nid}/read`,{method:'POST'});loadNotifs();if(!iid)return closeM();const i=await api('/issues/'+iid);closeM();jump(iid,i.project_id)})}
+function mentionIns(sel){if(!sel.value)return;const t=sel.closest('form').body;t.value+=(t.value&&!/\s$/.test(t.value)?' ':'')+'@'+sel.value+' ';t.focus();sel.value=''}
+async function delC(id,cid){if(!confirm('Hapus komentar ini?'))return;await act(async()=>{await api(`/issues/${id}/comments/${cid}`,{method:'DELETE'});openIssue(id)})}
+async function upl(id,inp){const f=inp.files[0];if(!f)return;const fd=new FormData();fd.append('file',f);
+ await act(async()=>{pending++;$('#ld').classList.add('on');try{const r=await fetch(`/api/issues/${id}/attachments`,{method:'POST',headers:{Authorization:'Bearer '+S.token},body:fd});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||'Gagal mengunggah (maks 10 MB)')}finally{if(--pending==0)$('#ld').classList.remove('on')}toast('File diunggah');openIssue(id)})}
+async function dl(id,aid){await act(async()=>{const r=await fetch(`/api/issues/${id}/attachments/${aid}/download`,{headers:{Authorization:'Bearer '+S.token}});if(!r.ok)throw new Error('Gagal mengunduh file');const u=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=u;a.download=ATT[aid]||'file';a.click();URL.revokeObjectURL(u)})}
+async function delAtt(id,aid){if(!confirm('Hapus lampiran ini?'))return;await act(async()=>{await api(`/issues/${id}/attachments/${aid}`,{method:'DELETE'});openIssue(id)})}
+async function setRole(uid,role){await act(async()=>{await api(`/projects/${S.pid}/members`,{method:'POST',body:{user_id:uid,role}});S.P=await api('/projects/'+S.pid);toast('Role diperbarui');team()})}
+async function removeM(uid){if(!confirm('Keluarkan anggota ini dari project? Issue yang ditugaskan kepadanya akan dilepas.'))return;await act(async()=>{await api(`/projects/${S.pid}/members/${uid}`,{method:'DELETE'});S.P=await api('/projects/'+S.pid);toast('Anggota dikeluarkan');team()})}
+function profile(){modal(`<h3>Profil</h3><p class="sub">${esc(S.user.email)}${S.user.role=='admin'?' · Admin':''}</p>
+ <form onsubmit="return saveProfile(event)"><label>Nama</label><input name="name" value="${esc(S.user.name)}" required>
+ <label style="display:flex;gap:8px;align-items:center;font-size:14px;color:var(--ink);font-weight:500;margin-top:14px"><input type="checkbox" name="email_notifications" ${S.user.email_notifications?'checked':''} style="width:auto">Kirim notifikasi lewat email</label>
+ <button class="btn p" style="margin-top:12px">Simpan profil</button></form><hr><h3 style="font-size:15px">Ganti kata sandi</h3>
+ <form onsubmit="return savePw(event)"><label>Kata sandi saat ini</label><input type="password" name="cur" required><label>Kata sandi baru</label><input type="password" name="nw" minlength="6" required><label>Ulangi kata sandi baru</label><input type="password" name="nw2" minlength="6" required>
+ <button class="btn p" style="margin-top:12px">Ganti kata sandi</button></form><hr>${S.user.role=='admin'?'<button class="btn" onclick="manageUsers()">Kelola pengguna</button> ':''}<button class="btn" onclick="closeM();logout()">Keluar dari akun</button>`,460)}
+async function saveProfile(e){e.preventDefault();const f=e.target;await act(async()=>{S.user=await api('/auth/me',{method:'PUT',body:{name:f.name.value,email_notifications:f.email_notifications.checked}});toast('Profil disimpan');closeM();refresh()});return false}
+async function savePw(e){e.preventDefault();const f=e.target;if(f.nw.value!=f.nw2.value){toast('Kata sandi baru tidak sama');return false}
+ await act(async()=>{await api('/auth/change-password',{method:'POST',body:{current_password:f.cur.value,new_password:f.nw.value}});toast('Kata sandi berhasil diganti');closeM()});return false}
+function forgot(){$('#app').innerHTML=`<div class="auth"><form class="box" onsubmit="return doForgot(event)"><h1>Lupa kata sandi</h1><p>Masukkan email Anda. Kami akan mengirim tautan untuk membuat kata sandi baru.</p><label>Email</label><input name="email" type="email" required><button class="btn p" style="width:100%;margin-top:18px">Kirim tautan</button><p style="margin:14px 0 0;text-align:center"><a href="#" onclick="auth('login');return false">Kembali ke halaman masuk</a></p></form></div>`}
+async function doForgot(e){e.preventDefault();await act(async()=>{await api('/auth/forgot-password',{method:'POST',body:{email:e.target.email.value}});toast('Jika email terdaftar, tautan reset sudah dikirim');auth('login')});return false}
+function resetScreen(t){$('#app').innerHTML=`<div class="auth"><form class="box" onsubmit="return doReset(event,'${esc(t)}')"><h1>Kata sandi baru</h1><p>Buat kata sandi baru untuk akun Anda.</p><label>Kata sandi baru</label><input name="pw" type="password" minlength="6" required><button class="btn p" style="width:100%;margin-top:18px">Simpan kata sandi</button></form></div>`}
+async function doReset(e,t){e.preventDefault();await act(async()=>{await api('/auth/reset-password',{method:'POST',body:{token:t,password:e.target.pw.value}});history.replaceState(null,'',location.pathname);toast('Kata sandi diperbarui, silakan masuk');auth('login')});return false}
+function settings(){const P=S.P,st=P.statuses;modal(`<h3>Pengaturan project</h3><form onsubmit="return saveSet(event)"><label>Nama</label><input name="name" value="${esc(P.name)}" required><label>Deskripsi</label><textarea name="description">${esc(P.description)}</textarea><button class="btn p s" style="margin-top:8px">Simpan</button></form>
+ <label>Status workflow (kolom board)</label>${st.map((s,i)=>`<div class="row" style="margin-bottom:6px"><input value="${esc(s.name)}" onchange="stUpd(${s.id},{name:this.value})"><select style="width:140px" onchange="stUpd(${s.id},{category:this.value})">${opts([['todo','To do'],['in_progress','In progress'],['done','Selesai']],s.category)}</select><button class="btn s g" ${i?'':'disabled'} onclick="stMove(${i},-1)">▲</button><button class="btn s g" ${i<st.length-1?'':'disabled'} onclick="stMove(${i},1)">▼</button><button class="btn s g" style="color:var(--red)" onclick="stDel(${s.id})">Hapus</button></div>`).join('')}
+ <form class="row" onsubmit="return stAdd(event)"><input name="name" placeholder="Nama status baru" required><button class="btn s">Tambah status</button></form>
+ <label>Label</label><div>${P.labels.map(l=>`<span class="chip" style="background:${esc(l.color)}22;color:${esc(l.color)}">${esc(l.name)} <a href="#" onclick="lbDel(${l.id});return false">×</a></span>`).join('')||'<span class="sub">Belum ada label.</span>'}</div>
+ <form class="row" style="margin-top:8px" onsubmit="return lbAdd(event)"><input name="name" placeholder="Nama label" required><input type="color" name="color" value="#0f766e" style="width:48px;padding:2px"><button class="btn s">Tambah label</button></form>
+ <label>Zona berbahaya</label><div class="row"><button class="btn s" onclick="archiveP()">Arsipkan project</button><button class="btn s" style="color:var(--red)" onclick="delP()">Hapus project</button></div>`,680)}
+const reP=async()=>{S.P=await api('/projects/'+S.pid);settings()},pj=(p,m='POST',b)=>api(`/projects/${S.pid}${p}`,{method:m,body:b});
+async function saveSet(e){e.preventDefault();await act(async()=>{await pj('','PUT',{name:e.target.name.value,description:e.target.description.value});S.projects=await api('/projects');toast('Pengaturan disimpan');await reP();refresh()});return false}
+async function stUpd(id,b){await act(async()=>{await pj('/statuses/'+id,'PUT',b);await reP()})}
+async function stMove(i,d){const a=S.P.statuses[i],b=S.P.statuses[i+d];await act(async()=>{await pj('/statuses/'+a.id,'PUT',{position:b.position});await pj('/statuses/'+b.id,'PUT',{position:a.position});await reP()})}
+async function stDel(id){if(!confirm('Hapus status ini?'))return;await act(async()=>{await pj('/statuses/'+id,'DELETE');await reP()})}
+async function stAdd(e){e.preventDefault();await act(async()=>{await pj('/statuses','POST',{name:e.target.name.value});await reP()});return false}
+async function lbAdd(e){e.preventDefault();await act(async()=>{await pj('/labels','POST',{name:e.target.name.value,color:e.target.color.value});await reP()});return false}
+async function lbDel(id){await act(async()=>{await pj('/labels/'+id,'DELETE');await reP()})}
+async function archiveP(){if(!confirm('Arsipkan project ini? Project akan hilang dari daftar.'))return;await act(async()=>{await pj('','PUT',{archived:true});closeM();S.pid=null;boot()})}
+async function delP(){if(!confirm('Hapus project beserta SEMUA issue di dalamnya secara permanen?'))return;await act(async()=>{await pj('','DELETE');closeM();S.pid=null;boot()})}
+/* ===== v3: tautan issue, edit komentar, duplikat, edit massal, filter backlog, ekspor CSV, kelola pengguna ===== */
+S.f={};S.sel=new Set();
+document.head.insertAdjacentHTML('beforeend','<style>.bulk{position:sticky;top:62px;z-index:4;background:var(--sf);border:1px solid var(--pr);border-radius:10px;padding:8px 12px;margin-bottom:14px;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 6px 18px rgba(0,0,0,.08)}.bulk select{width:auto}</style>');
+const LK={blocks:['memblokir','diblokir oleh'],relates:['terkait dengan','terkait dengan'],duplicates:['duplikat dari','diduplikasi oleh']};
+
+async function openIssue(id,tab='c'){if(!$('#modal .md'))modal(LOAD,860);await act(async()=>{const[i,ac,ep]=await Promise.all([api('/issues/'+id),api(`/issues/${id}/activity`),api(`/issues?project_id=${S.pid}&type=epic&limit=100`)]);
+ const f=(l,h)=>`<label>${l}</label>${h}`,sel=(k,o,v,n)=>`<select onchange="upd(${id},'${k}',this.value)">${opts(o,v,n)}</select>`,ids=i.labels.map(l=>l.id);
+ i.attachments.forEach(a=>ATT[a.id]=a.original_name);
+ const mine=c=>c.user_id==S.user.id,edited=c=>new Date(c.updated_at)-new Date(c.created_at)>1500;
+ const body=tab=='c'?`<form onsubmit="return addC(event,${id})"><textarea name="body" placeholder="Tulis komentar… gunakan @email untuk menyebut anggota" required style="min-height:60px"></textarea><div class="row" style="margin-top:8px"><button class="btn p s">Kirim komentar</button><select style="width:auto" onchange="mentionIns(this)">${opts(S.P.members.map(m=>[m.email,m.name]),'','Sebut anggota…')}</select></div></form><div style="margin-top:16px">${i.comments.slice().reverse().map(c=>`<div class="cm">${av(c.user_name,c.user_id)}<div class="b"><small><b>${esc(c.user_name)}</b> · ${dt(c.created_at)}${edited(c)?' · diedit':''} ${mine(c)?`<a href="#" onclick="editC(${id},${c.id});return false">edit</a> `:''}${mine(c)||S.user.role=='admin'?`<a href="#" style="color:var(--red)" onclick="delC(${id},${c.id});return false">hapus</a>`:''}</small><br><span id="cb${c.id}" data-t="${esc(c.body)}">${esc(c.body)}</span></div></div>`).join('')}</div>`
+ :tab=='a'?ac.map(a=>`<div class="cm">${av(a.user_name,a.user_id)}<div class="b"><small>${dt(a.created_at)}</small><br><b>${esc(a.user_name)}</b> mengubah ${FN[a.field]||a.field}: ${esc(nm(a.field,a.old_value))} → <b>${esc(nm(a.field,a.new_value))}</b></div></div>`).join('')||'<div class="empty">Belum ada perubahan.</div>'
+ :`<form class="row" onsubmit="return addW(event,${id})"><input name="m" type="number" min="1" placeholder="Menit" required style="width:100px"><input name="d" placeholder="Apa yang dikerjakan?"><button class="btn p s">Catat</button></form><p class="sub" style="margin-top:12px">Total waktu tercatat: <b>${dur(i.time_spent_min)}</b></p>${i.worklogs.map(w=>`<div class="li" style="cursor:default"><b>${dur(w.time_spent_min)}</b><span class="t">${esc(w.description)}</span><span class="key">${dt(w.started_at)}</span></div>`).join('')}`;
+ modal(`<div class="iss"><div><div class="row">${ti(i.type)}<span class="key">${esc(i.issue_key)}</span></div><input class="tt" value="${esc(i.title)}" onchange="upd(${id},'title',this.value)">
+  ${f('Deskripsi',`<textarea onchange="upd(${id},'description',this.value)" style="min-height:110px" placeholder="Tambahkan deskripsi…">${esc(i.description)}</textarea>`)}
+  ${f('Label',(S.P.labels.map(l=>{const on=ids.includes(l.id),nx=on?ids.filter(x=>x!=l.id):[...ids,l.id];return `<span class="chip ${on?'':'off'}" style="${on?`background:${esc(l.color)}22;color:${esc(l.color)}`:''}" onclick='upd(${id},"label_ids",${JSON.stringify(nx)})'>${esc(l.name)}</span>`}).join('')||'<span class="sub">Belum ada label. Admin bisa menambahkannya di Pengaturan.</span>'))}
+  ${f('Subtask',i.subtasks.map(s=>`<div class="li" onclick="openIssue(${s.id})">${ti(s.type)}<span class="key">${esc(S.P.key)}-${s.number}</span><span class="t">${esc(s.title)}</span></div>`).join('')+`<button class="btn s" style="margin-top:6px" onclick="createIssue('',${id})">+ Subtask</button>`)}
+  ${f('Tautan issue',i.links.map(l=>`<div class="li" onclick="openIssue(${l.issue_id})"><span class="key" style="min-width:108px">${LK[l.type][l.outgoing?0:1]}</span><span class="key">${esc(l.issue_key)}</span><span class="t">${esc(l.title)}</span><button class="btn s g" style="color:var(--red)" onclick="event.stopPropagation();delLink(${id},${l.id})">Hapus</button></div>`).join('')+`<form class="row" style="margin-top:6px" onsubmit="return addLink(event,${id})"><select name="type" style="width:auto">${opts([['relates','terkait dengan'],['blocks','memblokir'],['duplicates','duplikat dari']],'relates')}</select><input name="key" placeholder="${esc(S.P.key)}-12" required><button class="btn s">Tautkan</button></form>`)}
+  ${f('Lampiran',i.attachments.map(a=>`<div class="li" style="cursor:default"><span class="t">${esc(a.original_name)}</span><span class="key">${Math.ceil(a.size/1024)} KB</span><button class="btn s g" onclick="dl(${id},${a.id})">Unduh</button><button class="btn s g" style="color:var(--red)" onclick="delAtt(${id},${a.id})">Hapus</button></div>`).join('')+`<input type="file" style="margin-top:6px" onchange="upl(${id},this)">`)}
+  <div class="tabs">${[['c','Komentar ('+i.comments.length+')'],['a','Riwayat'],['w','Waktu kerja']].map(([k,l])=>`<button class="${tab==k?'on':''}" onclick="openIssue(${id},'${k}')">${l}</button>`).join('')}</div>${body}</div>
+  <div>${f('Status',sel('status_id',stOpts(),i.status_id))}${f('Penanggung jawab',sel('assignee_id',mem(),i.assignee_id,'Belum ditugaskan'))}${f('Tipe',sel('type',TYPES,i.type))}${f('Prioritas',sel('priority',PRIS,i.priority))}
+  ${i.type!='epic'?f('Epic',sel('parent_id',ep.data.filter(e=>e.id!=id).map(e=>[e.id,e.issue_key+' '+e.title]),i.parent_id,'Tanpa epic')):''}
+  ${f('Sprint',sel('sprint_id',spOpts(),i.sprint_id,'Backlog'))}${f('Story points',`<input type="number" step="0.5" value="${i.story_points??''}" onchange="upd(${id},'story_points',this.value)">`)}${f('Tenggat',`<input type="date" value="${dt(i.due_date)}" onchange="upd(${id},'due_date',this.value)">`)}
+  <div class="row" style="margin-top:18px;flex-wrap:wrap"><button class="btn s" onclick="watch(${id})">${i.watchers.includes(S.user.id)?'Berhenti mengikuti':'Ikuti'}</button><button class="btn s" onclick="cloneIssue(${id})">Duplikat</button><button class="btn s g" style="color:var(--red)" onclick="del(${id})">Hapus</button><button class="btn s g" onclick="closeM()">Tutup</button></div></div></div>`,860)})}
+
+function editC(id,cid){const el=$('#cb'+cid);el.innerHTML=`<textarea id="ce${cid}" style="min-height:60px;margin-top:6px">${esc(el.dataset.t)}</textarea><div class="row" style="margin-top:6px"><button class="btn p s" onclick="saveC(${id},${cid})">Simpan</button><button class="btn s" onclick="openIssue(${id})">Batal</button></div>`}
+async function saveC(id,cid){const b=$('#ce'+cid).value.trim();if(!b)return toast('Komentar tidak boleh kosong');await act(async()=>{await api(`/issues/${id}/comments/${cid}`,{method:'PUT',body:{body:b}});toast('Komentar diperbarui');openIssue(id)})}
+async function addLink(e,id){e.preventDefault();const b=Object.fromEntries(new FormData(e.target));await act(async()=>{const t=await api('/issues/key/'+encodeURIComponent(b.key.trim().toUpperCase()));await api(`/issues/${id}/links`,{method:'POST',body:{target_id:t.id,type:b.type}});toast('Tautan ditambahkan');openIssue(id)});return false}
+async function delLink(id,lid){await act(async()=>{await api(`/issues/${id}/links/${lid}`,{method:'DELETE'});openIssue(id)})}
+async function cloneIssue(id){await act(async()=>{const c=await api(`/issues/${id}/clone`,{method:'POST'});toast(`Issue diduplikat: ${c.issue_key}`);refresh();openIssue(c.id)})}
+
+const bsel=(f,l,o,first='')=>`<select onchange="bulk('${f}',this.value)"><option value="__">${l}</option>${first}${o.map(([v,t])=>`<option value="${v}">${esc(t)}</option>`).join('')}</select>`;
+const bulkBar=()=>`<div id="bulk" class="bulk" style="display:${S.sel.size?'flex':'none'}"><b>${S.sel.size} dipilih</b>${bsel('status_id','Ubah status…',stOpts())}${bsel('assignee_id','Penanggung jawab…',mem(),'<option value="">Belum ditugaskan</option>')}${bsel('sprint_id','Pindah ke sprint…',spOpts(),'<option value="">Backlog</option>')}${bsel('priority','Prioritas…',PRIS)}<span style="flex:1"></span><button class="btn s" style="color:var(--red)" onclick="bulkDel()">Hapus</button><button class="btn s" onclick="selAll(false)">Batal</button></div>`;
+const tog=(id,on)=>{on?S.sel.add(id):S.sel.delete(id);$('#bulk').outerHTML=bulkBar()};
+const selAll=on=>{S.sel=new Set(on?S.ids:[]);refresh()};
+const setF=(k,v)=>{if(v)S.f[k]=v;else delete S.f[k];refresh()};
+async function bulk(field,v){if(v==='__')return;await act(async()=>{const r=await api('/issues/bulk',{method:'POST',body:{ids:[...S.sel],changes:{[field]:v}}});toast(`${r.updated} issue diperbarui`);S.sel.clear();refresh()})}
+async function bulkDel(){if(!confirm(`Hapus ${S.sel.size} issue secara permanen? (khusus admin project)`))return;await act(async()=>{const r=await api('/issues/bulk',{method:'POST',body:{ids:[...S.sel],delete:true}});toast(`${r.deleted} issue dihapus`);S.sel.clear();refresh()})}
+async function exportCsv(){await act(async()=>{const r=await fetch(`/api/issues/export?project_id=${S.pid}`,{headers:{Authorization:'Bearer '+S.token}});if(!r.ok)throw new Error('Gagal mengekspor');const u=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=u;a.download=`${S.P.key}-issues.csv`;a.click();URL.revokeObjectURL(u)})}
+
+VIEWS.backlog=async()=>{const F=S.f,qs=['status_id','assignee_id','type','priority'].filter(k=>F[k]).map(k=>`&${k}=${F[k]}`).join('');
+ const rows=(await api(`/issues?project_id=${S.pid}&limit=100&sort=i.position&order=asc`+(S.q?`&q=${encodeURIComponent(S.q)}`:'')+qs)).data;
+ S.ids=rows.map(i=>i.id);S.sel=new Set([...S.sel].filter(id=>S.ids.includes(id)));
+ const row=i=>`<div class="li" onclick="openIssue(${i.id})"><input type="checkbox" style="width:auto" ${S.sel.has(i.id)?'checked':''} onclick="event.stopPropagation();tog(${i.id},this.checked)">${ti(i.type)}<span class="key">${esc(i.issue_key)}</span><span class="t">${esc(i.title)}</span><span class="pill">${esc(i.status_name)}</span>${i.story_points?`<span class="pts">${+i.story_points}</span>`:''}<span class="pri ${i.priority}">${PRI[i.priority]}</span>${av(i.assignee_name,i.assignee_id)}</div>`;
+ const sec=(title,sub,l,sid,btns)=>`<div class="list"><div class="lh"><span><b>${esc(title)}</b><small>${sub}</small></span><span class="row">${btns||''}<button class="btn s" onclick="createIssue('${sid}')">+ Issue</button></span></div>${l.map(row).join('')||'<div class="empty">Tidak ada issue.</div>'}</div>`;
+ const out=S.sprints.filter(s=>s.state!='closed').map(s=>{const l=rows.filter(i=>i.sprint_id==s.id);return sec(s.name,`${l.length} issue · ${s.state=='active'?'aktif':'direncanakan'}`,l,s.id,s.state=='active'?`<button class="btn s p" onclick="sprintAct(${s.id},'complete')">Selesaikan sprint</button>`:`<button class="btn s" onclick="sprintAct(${s.id},'start')">Mulai sprint</button>`)});
+ const bl=rows.filter(i=>!i.sprint_id);
+ return `<h2>Backlog</h2><p class="sub">Rencanakan sprint, filter, dan edit banyak issue sekaligus.</p>
+ <div class="bar"><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--ink)"><input type="checkbox" style="width:auto" ${S.ids.length&&S.sel.size==S.ids.length?'checked':''} onchange="selAll(this.checked)">Pilih semua</label>
+ <select onchange="setF('status_id',this.value)">${opts(stOpts(),F.status_id,'Semua status')}</select><select onchange="setF('assignee_id',this.value)">${opts([['me','Saya'],['none','Belum ditugaskan'],...mem()],F.assignee_id,'Semua penanggung jawab')}</select>
+ <select onchange="setF('type',this.value)">${opts(TYPES,F.type,'Semua tipe')}</select><select onchange="setF('priority',this.value)">${opts(PRIS,F.priority,'Semua prioritas')}</select>
+ <span style="flex:1"></span><button class="btn" onclick="exportCsv()">Ekspor CSV</button><button class="btn" onclick="newSprint()">Buat sprint</button></div>
+ ${bulkBar()}${out.join('')}${sec('Backlog',`${bl.length} issue`,bl,'')}`};
+
+async function manageUsers(){if(!$('#modal .md'))modal(LOAD,640);await act(async()=>{const us=await api('/admin/users');modal(`<h3>Kelola pengguna</h3><p class="sub">Nonaktifkan akun agar tidak bisa login lagi.</p><div>${us.map(u=>`<div class="li" style="cursor:default">${av(u.name,u.id)}<span class="t">${esc(u.name)} <span class="key">${esc(u.email)}</span></span>${u.id==S.user.id?'<span class="pill">Anda</span>':`<select style="width:auto" onchange="setUser(${u.id},{role:this.value})">${opts([['user','user'],['admin','admin']],u.role)}</select><button class="btn s ${u.is_active?'':'p'}" onclick="setUser(${u.id},{is_active:${!u.is_active}})">${u.is_active?'Nonaktifkan':'Aktifkan'}</button>`}</div>`).join('')}</div>`,640)})}
+async function setUser(id,b){await act(async()=>{await api('/admin/users/'+id,{method:'PUT',body:b});toast('Pengguna diperbarui');manageUsers()})}
+setInterval(()=>{if(S.token&&!document.hidden)loadNotifs()},30000);
 boot();
 </script></body></html>

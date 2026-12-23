@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const db = require('../db');
 const { projectRole, httpError } = require('../middleware/auth');
+const { notifyUser, appUrl } = require('../notify');
 
 const DEFAULT_STATUSES = [
   ['To Do', 'todo'], ['In Progress', 'in_progress'], ['In Review', 'in_progress'], ['Done', 'done'],
@@ -54,12 +55,19 @@ router.delete('/:projectId', projectRole('admin'), async (req, res) => {
 router.post('/:projectId/members', projectRole('admin'), async (req, res) => {
   const { user_id, role = 'member' } = req.body;
   if (!(await db('users').where({ id: user_id }).first())) throw httpError(404, 'User tidak ditemukan');
+  const existed = await db('project_members').where({ project_id: req.params.projectId, user_id }).first();
   await db('project_members').insert({ project_id: req.params.projectId, user_id, role })
     .onConflict(['project_id', 'user_id']).merge({ role });
+  if (!existed) {
+    const pr = await db('projects').where({ id: req.params.projectId }).first('name');
+    await notifyUser(user_id, `${req.user.name} menambahkan Anda ke project ${pr.name}`, `Anda ditambahkan ke project ${pr.name}`,
+      `<p>${req.user.name} menambahkan Anda ke project <b>${pr.name}</b> sebagai ${role}.</p>`, `${appUrl()}/`);
+  }
   res.status(201).json({ project_id: +req.params.projectId, user_id, role });
 });
 
 router.delete('/:projectId/members/:userId', projectRole('admin'), async (req, res) => {
+  await db('issues').where({ project_id: req.params.projectId, assignee_id: req.params.userId }).update({ assignee_id: null });
   await db('project_members').where({ project_id: req.params.projectId, user_id: req.params.userId }).del();
   res.status(204).end();
 });

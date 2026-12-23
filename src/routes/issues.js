@@ -15,12 +15,7 @@ const upload = multer({
 const TRACKED = ['title', 'description', 'type', 'status_id', 'priority', 'assignee_id', 'parent_id',
   'sprint_id', 'story_points', 'original_estimate_min', 'due_date'];
 
-async function notify(trx, issue, actorId, message, extraUsers = []) {
-  const watchers = await trx('issue_watchers').where({ issue_id: issue.id }).pluck('user_id');
-  const ids = new Set([...watchers, issue.assignee_id, issue.reporter_id, ...extraUsers]);
-  ids.delete(actorId); ids.delete(null); ids.delete(undefined);
-  if (ids.size) await trx('notifications').insert([...ids].map((user_id) => ({ user_id, issue_id: issue.id, message })));
-}
+const { notify, mention } = require('../notify');
 
 // Load issue + cek akses project
 async function loadIssue(req, min = 'viewer') {
@@ -36,6 +31,17 @@ async function setLabels(trx, issueId, projectId, labelIds) {
     const valid = await trx('labels').where({ project_id: projectId }).whereIn('id', labelIds).pluck('id');
     if (valid.length) await trx('issue_labels').insert(valid.map((label_id) => ({ issue_id: issueId, label_id })));
   }
+}
+
+// Tautan issue + info issue di seberangnya
+async function getLinks(id) {
+  const rows = await db('issue_links').where({ source_id: id }).orWhere({ target_id: id });
+  const otherId = (l) => (l.source_id === id ? l.target_id : l.source_id);
+  const ids = rows.map(otherId);
+  const others = ids.length ? await db('issues as o').join('projects as p', 'p.id', 'o.project_id').whereIn('o.id', ids)
+    .select('o.id', 'o.title', db.raw("CONCAT(p.`key`,'-',o.number) as issue_key")) : [];
+  return rows.map((l) => { const o = others.find((x) => x.id === otherId(l)) || {};
+    return { id: l.id, type: l.type, outgoing: l.source_id === id, issue_id: otherId(l), issue_key: o.issue_key, title: o.title }; });
 }
 
 // ---- List + filter + search
@@ -90,6 +96,27 @@ router.post('/', async (req, res) => {
   res.status(201).json(issue);
 });
 
+// ---- Ekspor CSV
+router.get('/export', async (req, res) => {
+  const pid = req.query.project_id;
+  if (!pid) throw httpError(422, 'project_id wajib');
+  await assertProjectRole(req.user, pid, 'viewer');
+  const rows = await db('issues as i').join('projects as p', 'p.id', 'i.project_id').join('statuses as s', 's.id', 'i.status_id')
+    .leftJoin('users as a', 'a.id', 'i.assignee_id').leftJoin('users as r', 'r.id', 'i.reporter_id').leftJoin('sprints as sp', 'sp.id', 'i.sprint_id')
+    .where('i.project_id', pid).orderBy('i.number')
+    .select(db.raw("CONCAT(p.`key`,'-',i.number) as `key`"), 'i.type', 'i.title', 's.name as status', 'i.priority', 'a.name as assignee',
+      'r.name as reporter', 'sp.name as sprint', 'i.story_points', 'i.due_date', 'i.created_at', 'i.resolved_at');
+  const cols = ['key', 'type', 'title', 'status', 'priority', 'assignee', 'reporter', 'sprint', 'story_points', 'due_date', 'created_at', 'resolved_at'];
+  const q = (v) => {
+    if (v == null) return '';
+    let t = v instanceof Date ? v.toISOString() : String(v);
+    if (/^[=+\-@]/.test(t)) t = `'${t}`; // cegah CSV injection
+    return /[",\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const csv = '\ufeff' + [cols.join(','), ...rows.map((r) => cols.map((c) => q(r[c])).join(','))].join('\n');
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="issues.csv"' }).send(csv);
+});
+
 // ---- Detail (by id atau key, mis. PROJ-12)
 router.get('/key/:key', async (req, res) => {
   const [pk, num] = req.params.key.split('-');
@@ -113,7 +140,7 @@ async function detail(req, res) {
       .select('c.*', 'u.name as user_name').orderBy('c.id'),
     attachments: await db('attachments').where({ issue_id: id }),
     worklogs: await db('worklogs').where({ issue_id: id }).orderBy('started_at', 'desc'),
-    links: await db('issue_links').where({ source_id: id }).orWhere({ target_id: id }),
+    links: await getLinks(id),
     watchers: await db('issue_watchers').where({ issue_id: id }).pluck('user_id'),
     time_spent_min: Number((await db('worklogs').where({ issue_id: id }).sum({ s: 'time_spent_min' }).first()).s || 0),
   });
@@ -130,6 +157,7 @@ router.put('/:id', async (req, res) => {
   const issue = await loadIssue(req, 'member');
   const upd = {};
   for (const f of TRACKED) if (req.body[f] !== undefined) upd[f] = req.body[f] === '' ? null : req.body[f];
+  if (upd.due_date !== undefined) upd.due_reminded_at = null; // jadwalkan ulang pengingat tenggat
   const updated = await db.transaction(async (trx) => {
     if (upd.status_id) {
       const st = await trx('statuses').where({ id: upd.status_id, project_id: issue.project_id }).first();
@@ -158,14 +186,12 @@ router.patch('/:id/move', async (req, res) => {
   if (status_id && status_id !== issue.status_id) {
     st = await db('statuses').where({ id: status_id, project_id: issue.project_id }).first();
     if (!st) throw httpError(422, 'status_id tidak valid');
-    upd.status_id = status_id;
-    upd.resolved_at = st.category === 'done' ? db.fn.now() : null;
-    await db('activity_logs').insert({ issue_id: issue.id, user_id: req.user.id, field: 'status_id',
-      old_value: String(issue.status_id), new_value: String(status_id) });
+    upd.status_id = status_id; upd.resolved_at = st.category === 'done' ? db.fn.now() : null;
+    await db('activity_logs').insert({ issue_id: issue.id, user_id: req.user.id, field: 'status_id', old_value: String(issue.status_id), new_value: String(status_id) });
   }
   await db('issues').where({ id: issue.id }).update(upd);
   const fresh = await db('issues').where({ id: issue.id }).first();
-  if (st) await notify(db, fresh, req.user.id, `Issue #${fresh.number} dipindah ke "${st.name}"`);
+  if (st) await notify(db, fresh, req.user.id, `${req.user.name} memindahkan issue #${fresh.number} ke "${st.name}"`);
   res.json(fresh);
 });
 
@@ -181,13 +207,14 @@ router.post('/:id/comments', async (req, res) => {
   const issue = await loadIssue(req, 'member');
   if (!req.body.body) throw httpError(422, 'body wajib');
   const [id] = await db('comments').insert({ issue_id: issue.id, user_id: req.user.id, body: req.body.body });
-  await notify(db, issue, req.user.id, `Komentar baru di issue #${issue.number}`);
+  await notify(db, issue, req.user.id, `${req.user.name} berkomentar di issue #${issue.number}`);
+  await mention(issue, req.user, req.body.body);
   res.status(201).json(await db('comments').where({ id }).first());
 });
 
 router.put('/:id/comments/:cid', async (req, res) => {
   const issue = await loadIssue(req, 'member');
-  const n = await db('comments').where({ id: req.params.cid, issue_id: issue.id, user_id: req.user.id }).update({ body: req.body.body });
+  const n = await db('comments').where({ id: req.params.cid, issue_id: issue.id, user_id: req.user.id }).update({ body: req.body.body, updated_at: db.fn.now() });
   if (!n) throw httpError(404, 'Komentar tidak ditemukan / bukan milik Anda');
   res.json(await db('comments').where({ id: req.params.cid }).first());
 });
@@ -262,6 +289,64 @@ router.delete('/:id/links/:lid', async (req, res) => {
   const issue = await loadIssue(req, 'member');
   await db('issue_links').where({ id: req.params.lid }).where((b) => b.where({ source_id: issue.id }).orWhere({ target_id: issue.id })).del();
   res.status(204).end();
+});
+
+// ---- Edit massal / hapus massal
+router.post('/bulk', async (req, res) => {
+  const { ids, changes = {}, delete: del } = req.body;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 200) throw httpError(422, 'ids wajib diisi (maks 200)');
+  const issues = await db('issues').whereIn('id', ids);
+  const projects = [...new Set(issues.map((i) => i.project_id))];
+  for (const pid of projects) await assertProjectRole(req.user, pid, del ? 'admin' : 'member');
+  if (del) {
+    await db('issues').whereIn('id', issues.map((i) => i.id)).del();
+    return res.json({ deleted: issues.length });
+  }
+  const upd = {};
+  for (const f of ['status_id', 'assignee_id', 'sprint_id', 'priority', 'type']) if (changes[f] !== undefined) upd[f] = changes[f] === '' ? null : changes[f];
+  if (!Object.keys(upd).length) throw httpError(422, 'Tidak ada perubahan');
+  await db.transaction(async (trx) => {
+    for (const i of issues) {
+      const u = { ...upd };
+      if (u.status_id) {
+        const st = await trx('statuses').where({ id: u.status_id, project_id: i.project_id }).first();
+        if (!st) throw httpError(422, `Status tidak valid untuk issue #${i.number}`);
+        u.resolved_at = st.category === 'done' ? trx.fn.now() : null;
+      }
+      if (u.sprint_id && !(await trx('sprints').where({ id: u.sprint_id, project_id: i.project_id }).first())) throw httpError(422, `Sprint tidak valid untuk issue #${i.number}`);
+      if (u.assignee_id && !(await trx('project_members').where({ project_id: i.project_id, user_id: u.assignee_id }).first())) throw httpError(422, 'Penanggung jawab harus anggota project');
+      const logs = Object.keys(upd).filter((k) => String(i[k] ?? '') !== String(upd[k] ?? ''))
+        .map((k) => ({ issue_id: i.id, user_id: req.user.id, field: k, old_value: i[k] == null ? null : String(i[k]), new_value: upd[k] == null ? null : String(upd[k]) }));
+      await trx('issues').where({ id: i.id }).update(u);
+      if (logs.length) await trx('activity_logs').insert(logs);
+    }
+  });
+  res.json({ updated: issues.length });
+});
+
+// ---- Duplikat issue
+router.post('/:id/clone', async (req, res) => {
+  const src = await loadIssue(req, 'member');
+  const clone = await db.transaction(async (trx) => {
+    await trx('projects').where({ id: src.project_id }).increment('issue_counter', 1);
+    const { issue_counter, key } = await trx('projects').where({ id: src.project_id }).first();
+    const first = await trx('statuses').where({ project_id: src.project_id }).orderBy('position').first();
+    const [id] = await trx('issues').insert({
+      project_id: src.project_id, number: issue_counter, type: src.type, title: `Salinan: ${src.title}`.slice(0, 500),
+      description: src.description, status_id: first.id, priority: src.priority, reporter_id: req.user.id,
+      assignee_id: src.assignee_id, parent_id: src.parent_id, sprint_id: src.sprint_id, story_points: src.story_points,
+      original_estimate_min: src.original_estimate_min, due_date: src.due_date, position: Date.now() % 2147483647,
+    });
+    const labels = await trx('issue_labels').where({ issue_id: src.id }).pluck('label_id');
+    if (labels.length) await trx('issue_labels').insert(labels.map((label_id) => ({ issue_id: id, label_id })));
+    await trx('issue_watchers').insert({ issue_id: id, user_id: req.user.id });
+    await trx('issue_links').insert({ source_id: id, target_id: src.id, type: 'relates' });
+    const c = await trx('issues').where({ id }).first();
+    c.issue_key = `${key}-${issue_counter}`;
+    if (c.assignee_id) await notify(trx, c, req.user.id, `Anda ditugaskan ke ${c.issue_key}: ${c.title}`);
+    return c;
+  });
+  res.status(201).json(clone);
 });
 
 module.exports = router;

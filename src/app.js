@@ -7,6 +7,7 @@ const morgan = require('morgan');
 const { authenticate } = require('./middleware/auth');
 
 const app = express();
+app.set('trust proxy', 1);
 app.use(helmet({ contentSecurityPolicy: false }), cors(), morgan('dev'), express.json({ limit: '2mb' }));
 
 app.use(express.static(path.join(__dirname, '../public')));
@@ -15,6 +16,8 @@ app.use('/api/auth', require('./routes/auth'));
 app.use('/api/projects', authenticate, require('./routes/projects'));
 app.use('/api/issues', authenticate, require('./routes/issues'));
 app.use('/api/notifications', authenticate, require('./routes/notifications'));
+app.use('/api/dashboard', authenticate, require('./routes/dashboard'));
+app.use('/api/admin', authenticate, require('./routes/admin'));
 
 app.use((req, res) => res.status(404).json({ error: 'Route tidak ditemukan' }));
 app.use((err, req, res, next) => {

@@ -1,3 +1,6 @@
 const app = require('./app');
 const port = process.env.PORT || 3000;
-app.listen(port, () => console.log(`API berjalan di http://localhost:${port}`));
+app.listen(port, () => {
+  console.log(`API berjalan di http://localhost:${port}`);
+  require('./scheduler')();
+});
