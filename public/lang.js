@@ -100,6 +100,14 @@
     ['Hapus lampiran ini?', 'Delete this attachment?', 'この添付ファイルを削除しますか？'], ['Hapus project beserta SEMUA issue di dalamnya secara permanen?', 'Permanently delete the project and ALL its issues?', 'プロジェクトと含まれるすべての課題を完全に削除しますか？'],
     ['Hapus status ini?', 'Delete this status?', 'このステータスを削除しますか？'],
     ['Keluarkan anggota ini dari project? Issue yang ditugaskan kepadanya akan dilepas.', 'Remove this member from the project? Issues assigned to them will be unassigned.', 'このメンバーをプロジェクトから削除しますか？割り当てられた課題は未割り当てになります。'],
+    // --- v4: filter, laporan bulanan, visibilitas
+    ['Belum selesai', 'Open', '未完了'], ['Semua', 'All', 'すべて'], ['Dibuat di bulan', 'Created in', '作成月'], ['Selesai di bulan', 'Resolved in', '完了月'],
+    ['Muat lebih banyak', 'Load more', 'さらに読み込む'], ['Persempit filter untuk melihat sisanya.', 'Narrow the filters to see the rest.', 'フィルターを絞り込んで残りを表示してください。'],
+    ['Per bulan (12 bulan terakhir)', 'By month (last 12 months)', '月別（直近12か月）'], ['Dibuat', 'Created', '作成'], ['Rincian per penanggung jawab', 'Breakdown by assignee', '担当者別の内訳'],
+    ['Lihat issue yang selesai di bulan ini', 'View issues resolved in this month', 'この月に完了した課題を表示'], ['Lihat issue yang dibuat di bulan ini', 'View issues created in this month', 'この月に作成した課題を表示'],
+    ['Visibilitas issue', 'Issue visibility', '課題の表示範囲'], ['Semua anggota melihat semua issue', 'All members see all issues', 'すべてのメンバーがすべての課題を表示'],
+    ['Anggota hanya melihat issue yang ditugaskan, dibuat, atau diikutinya', 'Members only see issues assigned to, created by, or watched by them', 'メンバーは自分に割り当てられた・自分が作成した・ウォッチしている課題のみ表示'],
+    ['Admin project selalu melihat semua issue.', 'Project admins always see all issues.', 'プロジェクト管理者は常にすべての課題を表示できます。'],
   ];
   const D = { en: {}, ja: {} };
   for (const [i, e, j] of R) { D.en[i] = e; D.ja[i] = j; }
@@ -110,7 +118,10 @@
     [/^(\d+) dipilih$/, (m) => `${m[1]} selected`, (m) => `${m[1]}件選択中`],
     [/^(\d+) issue$/, (m) => `${m[1]} ${s1(m[1], 'issue')}`, (m) => `${m[1]}件`],
     [/^(\d+) issue aktif$/, (m) => `${m[1]} active ${s1(m[1], 'issue')}`, (m) => `進行中 ${m[1]}件`],
-    [/^(\d+) issue · (aktif|direncanakan)$/, (m) => `${m[1]} ${s1(m[1], 'issue')} · ${m[2] == 'aktif' ? 'active' : 'planned'}`, (m) => `${m[1]}件 · ${m[2] == 'aktif' ? 'アクティブ' : '計画中'}`],
+    [/^(\d+) issue · (aktif|direncanakan|ditutup)$/, (m) => `${m[1]} ${s1(m[1], 'issue')} · ${{ aktif: 'active', direncanakan: 'planned', ditutup: 'closed' }[m[2]]}`, (m) => `${m[1]}件 · ${{ aktif: 'アクティブ', direncanakan: '計画中', ditutup: '終了' }[m[2]]}`],
+    [/^Menampilkan (\d+) dari (\d+) issue$/, (m) => `Showing ${m[1]} of ${m[2]} ${s1(m[2], 'issue')}`, (m) => `${m[2]}件中${m[1]}件を表示`],
+    [/^Masih terbuka: (\d+)$/, (m) => `Still open: ${m[1]}`, (m) => `未完了: ${m[1]}件`],
+    [/^Kolom selesai hanya menampilkan issue yang selesai (\d+) hari terakhir\. Lihat semuanya di Backlog dengan filter Selesai\.$/, (m) => `The Done column only shows issues resolved in the last ${m[1]} days. See all of them in the Backlog with the Done filter.`, (m) => `完了列には直近${m[1]}日以内に完了した課題のみ表示されます。すべてバックログの「完了」フィルターで確認できます。`],
     [/^Halo, (.+)$/, (m) => `Hello, ${m[1]}`, (m) => `こんにちは、${m[1]}さん`],
     [/^Komentar \((\d+)\)$/, (m) => `Comments (${m[1]})`, (m) => `コメント (${m[1]})`],
     [/^Tim (.+)$/, (m) => `Team ${m[1]}`, (m) => `${m[1]} のチーム`],

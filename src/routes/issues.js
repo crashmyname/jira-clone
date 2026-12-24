@@ -16,12 +16,14 @@ const TRACKED = ['title', 'description', 'type', 'status_id', 'priority', 'assig
   'sprint_id', 'story_points', 'original_estimate_min', 'due_date'];
 
 const { notify, mention } = require('../notify');
+const { scopeFor, apply, canSee } = require('../visibility');
 
 // Load issue + cek akses project
 async function loadIssue(req, min = 'viewer') {
   const issue = await db('issues').where({ id: req.params.id }).first();
   if (!issue) throw httpError(404, 'e.issue_not_found');
   await assertProjectRole(req.user, issue.project_id, min);
+  if (!(await canSee(req.user, issue))) throw httpError(404, 'e.issue_not_found'); // issue yang tak terlihat dianggap tidak ada
   return issue;
 }
 
@@ -34,14 +36,34 @@ async function setLabels(trx, issueId, projectId, labelIds) {
 }
 
 // Tautan issue + info issue di seberangnya
-async function getLinks(id) {
+async function getLinks(id, scope) {
   const rows = await db('issue_links').where({ source_id: id }).orWhere({ target_id: id });
   const otherId = (l) => (l.source_id === id ? l.target_id : l.source_id);
-  const ids = rows.map(otherId);
+  let ids = rows.map(otherId);
+  if (scope && scope.restricted && ids.length) { // sembunyikan tautan ke issue yang tak boleh dilihat
+    const vis = new Set(await apply(db('issues as i').whereIn('i.id', ids), scope).pluck('i.id'));
+    ids = ids.filter((x) => vis.has(x));
+  }
   const others = ids.length ? await db('issues as o').join('projects as p', 'p.id', 'o.project_id').whereIn('o.id', ids)
     .select('o.id', 'o.title', db.raw("CONCAT(p.`key`,'-',o.number) as issue_key")) : [];
-  return rows.map((l) => { const o = others.find((x) => x.id === otherId(l)) || {};
+  return rows.filter((l) => ids.includes(otherId(l))).map((l) => { const o = others.find((x) => x.id === otherId(l)) || {};
     return { id: l.id, type: l.type, outgoing: l.source_id === id, issue_id: otherId(l), issue_key: o.issue_key, title: o.title }; });
+}
+
+// Filter "belum selesai / selesai" (berdasarkan kategori status) dan bulan (dibuat / selesai pada bulan YYYY-MM)
+function periodFilters(qb, query, projectId) {
+  const { state, month, month_by: monthBy } = query;
+  if (state === 'open' || state === 'done') {
+    const ids = db('statuses').where({ project_id: projectId, category: 'done' }).select('id');
+    if (state === 'open') qb.whereNotIn('i.status_id', ids); else qb.whereIn('i.status_id', ids);
+  }
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(month || '')) {
+    const [y, m] = month.split('-').map(Number);
+    const from = `${month}-01`, to = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+    const col = monthBy === 'resolved' ? 'i.resolved_at' : 'i.created_at';
+    qb.where(col, '>=', from).where(col, '<', to);
+  }
+  return qb;
 }
 
 // ---- List + filter + search
@@ -49,8 +71,11 @@ router.get('/', async (req, res) => {
   const { project_id, status_id, assignee_id, reporter_id, type, priority, sprint_id, parent_id, label_id, q } = req.query;
   if (!project_id) throw httpError(422, 'e.project_id_required');
   await assertProjectRole(req.user, project_id, 'viewer');
-  const page = Math.max(+req.query.page || 1, 1), limit = Math.min(+req.query.limit || 25, 100);
+  const scope = await scopeFor(req.user, project_id);
+  const page = Math.max(+req.query.page || 1, 1), limit = Math.min(+req.query.limit || 25, 500);
   const base = db('issues as i').where('i.project_id', project_id);
+  apply(base, scope);
+  periodFilters(base, req.query, project_id);
   if (status_id) base.where('i.status_id', status_id);
   if (assignee_id === 'me') base.where('i.assignee_id', req.user.id);
   else if (assignee_id === 'none') base.whereNull('i.assignee_id');
@@ -101,9 +126,10 @@ router.get('/export', async (req, res) => {
   const pid = req.query.project_id;
   if (!pid) throw httpError(422, 'e.project_id_required');
   await assertProjectRole(req.user, pid, 'viewer');
+  const scope = await scopeFor(req.user, pid);
   const rows = await db('issues as i').join('projects as p', 'p.id', 'i.project_id').join('statuses as s', 's.id', 'i.status_id')
     .leftJoin('users as a', 'a.id', 'i.assignee_id').leftJoin('users as r', 'r.id', 'i.reporter_id').leftJoin('sprints as sp', 'sp.id', 'i.sprint_id')
-    .where('i.project_id', pid).orderBy('i.number')
+    .where('i.project_id', pid).modify((qb) => { apply(qb, scope); periodFilters(qb, req.query, pid); }).orderBy('i.number')
     .select(db.raw("CONCAT(p.`key`,'-',i.number) as `key`"), 'i.type', 'i.title', 's.name as status', 'i.priority', 'a.name as assignee',
       'r.name as reporter', 'sp.name as sprint', 'i.story_points', 'i.due_date', 'i.created_at', 'i.resolved_at');
   const cols = ['key', 'type', 'title', 'status', 'priority', 'assignee', 'reporter', 'sprint', 'story_points', 'due_date', 'created_at', 'resolved_at'];
@@ -130,17 +156,18 @@ router.get('/:id', (req, res) => detail(req, res));
 
 async function detail(req, res) {
   const issue = await loadIssue(req);
+  const scope = await scopeFor(req.user, issue.project_id);
   const p = await db('projects').where({ id: issue.project_id }).first('key');
   const id = issue.id;
   res.json({
     ...issue, issue_key: `${p.key}-${issue.number}`,
     labels: await db('issue_labels as il').join('labels as l', 'l.id', 'il.label_id').where('il.issue_id', id).select('l.*'),
-    subtasks: await db('issues').where({ parent_id: id }).select('id', 'number', 'title', 'type', 'status_id', 'assignee_id'),
+    subtasks: await apply(db('issues as i').where('i.parent_id', id), scope).select('i.id', 'i.number', 'i.title', 'i.type', 'i.status_id', 'i.assignee_id'),
     comments: await db('comments as c').leftJoin('users as u', 'u.id', 'c.user_id').where('c.issue_id', id)
       .select('c.*', 'u.name as user_name').orderBy('c.id'),
     attachments: await db('attachments').where({ issue_id: id }),
     worklogs: await db('worklogs').where({ issue_id: id }).orderBy('started_at', 'desc'),
-    links: await getLinks(id),
+    links: await getLinks(id, scope),
     watchers: await db('issue_watchers').where({ issue_id: id }).pluck('user_id'),
     time_spent_min: Number((await db('worklogs').where({ issue_id: id }).sum({ s: 'time_spent_min' }).first()).s || 0),
   });
@@ -281,7 +308,7 @@ router.delete('/:id/watch', async (req, res) => {
 router.post('/:id/links', async (req, res) => {
   const issue = await loadIssue(req, 'member');
   const target = await db('issues').where({ id: req.body.target_id, project_id: issue.project_id }).first();
-  if (!target || target.id === issue.id) throw httpError(422, 'e.target_invalid');
+  if (!target || target.id === issue.id || !(await canSee(req.user, target))) throw httpError(422, 'e.target_invalid');
   await db('issue_links').insert({ source_id: issue.id, target_id: target.id, type: req.body.type || 'relates' }).onConflict().ignore();
   res.status(201).json({ source_id: issue.id, target_id: target.id, type: req.body.type || 'relates' });
 });
@@ -295,7 +322,11 @@ router.delete('/:id/links/:lid', async (req, res) => {
 router.post('/bulk', async (req, res) => {
   const { ids, changes = {}, delete: del } = req.body;
   if (!Array.isArray(ids) || !ids.length || ids.length > 200) throw httpError(422, 'e.ids_required');
-  const issues = await db('issues').whereIn('id', ids);
+  const all = await db('issues').whereIn('id', ids), scopes = new Map(), issues = [];
+  for (const i of all) { // hanya issue yang boleh dilihat user yang bisa diubah
+    if (!scopes.has(i.project_id)) scopes.set(i.project_id, await scopeFor(req.user, i.project_id));
+    if (await canSee(req.user, i, scopes.get(i.project_id))) issues.push(i);
+  }
   const projects = [...new Set(issues.map((i) => i.project_id))];
   for (const pid of projects) await assertProjectRole(req.user, pid, del ? 'admin' : 'member');
   if (del) {

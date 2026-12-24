@@ -41,6 +41,7 @@ async function mention(issue, actor, text) {
   if (!emails.length) return;
   const ids = await db('users as u').join('project_members as pm', 'pm.user_id', 'u.id')
     .where('pm.project_id', issue.project_id).whereIn('u.email', emails).whereNot('u.id', actor.id).pluck('u.id');
+  if (ids.length) await db('issue_watchers').insert(ids.map((user_id) => ({ issue_id: issue.id, user_id }))).onConflict().ignore();
   await push(db, ids, issue, 'n.mentioned', { actor: actor.name, n: issue.number });
 }
 

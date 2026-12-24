@@ -8,7 +8,12 @@ router.get('/', async (req, res) => {
   const assigned = await base().where('i.assignee_id', req.user.id).whereNot('s.category', 'done')
     .orderByRaw('i.due_date IS NULL, i.due_date').limit(50);
   const recent = base().orderBy('i.updated_at', 'desc').limit(10);
-  if (req.user.role !== 'admin') recent.whereIn('i.project_id', db('project_members').where({ user_id: req.user.id }).select('project_id'));
+  if (req.user.role !== 'admin') { // hanya project yang diikuti, dan hanya issue yang boleh dilihat
+    const uid = req.user.id;
+    recent.join('project_members as pm', function () { this.on('pm.project_id', '=', 'i.project_id').andOn('pm.user_id', '=', db.raw('?', [uid])); })
+      .where((b) => b.where('p.issue_visibility', 'all').orWhere('pm.role', 'admin').orWhere('i.assignee_id', uid).orWhere('i.reporter_id', uid)
+        .orWhereIn('i.id', db('issue_watchers').where({ user_id: uid }).select('issue_id')));
+  }
   res.json({ assigned, recent: await recent });
 });
 module.exports = router;

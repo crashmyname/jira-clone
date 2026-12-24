@@ -2,6 +2,7 @@ const router = require('express').Router();
 const db = require('../db');
 const { projectRole, httpError } = require('../middleware/auth');
 const { notifyUser, appUrl } = require('../notify');
+const { scopeFor, apply } = require('../visibility');
 
 const DEFAULT_STATUSES = [
   ['To Do', 'todo'], ['In Progress', 'in_progress'], ['In Review', 'in_progress'], ['Done', 'done'],
@@ -41,8 +42,9 @@ router.get('/:projectId', projectRole('viewer'), async (req, res) => {
 
 router.put('/:projectId', projectRole('admin'), async (req, res) => {
   const { name, description, lead_id, archived } = req.body;
-  const upd = Object.fromEntries(Object.entries({ name, description, lead_id, archived }).filter(([, v]) => v !== undefined));
-  await db('projects').where({ id: req.params.projectId }).update(upd);
+  const issue_visibility = ['all', 'assigned'].includes(req.body.issue_visibility) ? req.body.issue_visibility : undefined;
+  const upd = Object.fromEntries(Object.entries({ name, description, lead_id, archived, issue_visibility }).filter(([, v]) => v !== undefined));
+  if (Object.keys(upd).length) await db('projects').where({ id: req.params.projectId }).update(upd);
   res.json(await db('projects').where({ id: req.params.projectId }).first());
 });
 
@@ -150,24 +152,54 @@ router.get('/:projectId/board', projectRole('viewer'), async (req, res) => {
     .where('i.project_id', req.params.projectId).whereNot('i.type', 'epic')
     .select('i.id', 'i.number', 'i.type', 'i.title', 'i.priority', 'i.status_id', 'i.story_points',
       'i.assignee_id', 'a.name as assignee_name', 'i.position').orderBy('i.position');
+  const doneDays = Math.min(Math.max(+req.query.done_days || 30, 1), 365);
   if (sprintId) q.where('i.sprint_id', sprintId);
-  const issues = await q;
-  res.json({ sprint_id: sprintId || null, columns: statuses.map((s) => ({ ...s, issues: issues.filter((i) => i.status_id === s.id) })) });
+  else q.where((b) => b.whereNotIn('i.status_id', db('statuses').where({ project_id: req.params.projectId, category: 'done' }).select('id'))
+    .orWhere('i.resolved_at', '>=', new Date(Date.now() - doneDays * 864e5))); // tanpa sprint: kolom selesai dibatasi N hari terakhir
+  apply(q, await scopeFor(req.user, req.params.projectId));
+  const issues = await q.limit(1000);
+  res.json({ sprint_id: sprintId || null, done_days: sprintId ? null : doneDays, columns: statuses.map((s) => ({ ...s, issues: issues.filter((i) => i.status_id === s.id) })) });
 });
 
-// ---- Laporan sederhana
+// ---- Laporan (semua angka mengikuti visibilitas user)
 router.get('/:projectId/reports/summary', projectRole('viewer'), async (req, res) => {
-  const pid = req.params.projectId;
-  const byStatus = await db('issues as i').join('statuses as s', 's.id', 'i.status_id').where('i.project_id', pid)
+  const pid = req.params.projectId, scope = await scopeFor(req.user, pid), sc = (qb) => apply(qb, scope);
+  const byStatus = await db('issues as i').join('statuses as s', 's.id', 'i.status_id').where('i.project_id', pid).modify(sc)
     .groupBy('s.id', 's.name').select('s.name').count({ total: '*' });
-  const byAssignee = await db('issues as i').leftJoin('users as u', 'u.id', 'i.assignee_id').where('i.project_id', pid)
+  const byAssignee = await db('issues as i').leftJoin('users as u', 'u.id', 'i.assignee_id').where('i.project_id', pid).modify(sc)
     .groupBy('u.id', 'u.name').select('u.name').count({ total: '*' });
-  const byType = await db('issues').where({ project_id: pid }).groupBy('type').select('type').count({ total: '*' });
+  const byType = await db('issues as i').where('i.project_id', pid).modify(sc).groupBy('i.type').select('i.type').count({ total: '*' });
   const velocity = await db('sprints as sp').leftJoin('issues as i', 'i.sprint_id', 'sp.id')
-    .leftJoin('statuses as s', 's.id', 'i.status_id').where('sp.project_id', pid).where('sp.state', 'closed')
+    .leftJoin('statuses as s', 's.id', 'i.status_id').where('sp.project_id', pid).where('sp.state', 'closed').modify(sc)
     .groupBy('sp.id', 'sp.name').select('sp.name')
     .sum({ points_done: db.raw("CASE WHEN s.category='done' THEN i.story_points ELSE 0 END") });
   res.json({ byStatus, byAssignee, byType, velocity });
+});
+
+// Laporan bulanan: issue dibuat vs selesai per bulan + rincian per penanggung jawab untuk satu bulan
+router.get('/:projectId/reports/monthly', projectRole('viewer'), async (req, res) => {
+  const pid = req.params.projectId, scope = await scopeFor(req.user, pid), sc = (qb) => apply(qb, scope);
+  const months = Math.min(Math.max(+req.query.months || 12, 1), 36);
+  const since = new Date(); since.setDate(1); since.setHours(0, 0, 0, 0); since.setMonth(since.getMonth() - (months - 1));
+  const monthly = (col) => db('issues as i').where('i.project_id', pid).where(col, '>=', since).modify(sc)
+    .select(db.raw(`DATE_FORMAT(${col}, '%Y-%m') as m`)).count({ n: '*' }).groupBy('m');
+  const [created, resolved] = await Promise.all([monthly('i.created_at'), monthly('i.resolved_at')]);
+  const list = [], d = new Date(since);
+  for (let i = 0; i < months; i++) { list.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); d.setMonth(d.getMonth() + 1); }
+  const get = (a, m) => Number((a.find((x) => x.m === m) || {}).n || 0);
+  const open = await db('issues as i').join('statuses as s', 's.id', 'i.status_id').where('i.project_id', pid)
+    .whereNot('s.category', 'done').modify(sc).count({ n: '*' }).first();
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(req.query.month || '') ? req.query.month : list[list.length - 1];
+  const [y, mo] = month.split('-').map(Number);
+  const from = `${month}-01`, to = mo === 12 ? `${y + 1}-01-01` : `${y}-${String(mo + 1).padStart(2, '0')}-01`;
+  const rows = await db('issues as i').leftJoin('users as u', 'u.id', 'i.assignee_id').where('i.project_id', pid).modify(sc)
+    .where((b) => b.where((c) => c.where('i.created_at', '>=', from).where('i.created_at', '<', to))
+      .orWhere((c) => c.where('i.resolved_at', '>=', from).where('i.resolved_at', '<', to)))
+    .groupBy('u.id', 'u.name').select('u.name')
+    .select(db.raw('SUM(i.created_at >= ? AND i.created_at < ?) as created', [from, to]))
+    .select(db.raw('SUM(i.resolved_at >= ? AND i.resolved_at < ?) as resolved', [from, to]));
+  res.json({ series: list.map((m) => ({ month: m, created: get(created, m), resolved: get(resolved, m) })), open: Number(open.n), month,
+    byAssignee: rows.map((r) => ({ name: r.name, created: Number(r.created) || 0, resolved: Number(r.resolved) || 0 })) });
 });
 
 module.exports = router;
